@@ -1469,31 +1469,41 @@ function howtoScreen(back) {
 }
 function howtoModal(onClose) { const m = modal(h('div.setmodal', {}, howtoBody(), btn('Got it', () => m.close(), 'gold')), { onClose }); }
 
+/**
+ * The fleet editor: your fleet on top (tap a ship to take it out), then the ships of one world at a time
+ * (a strip of world tabs), each as a card with its picture, size and + / -. No long list.
+ */
 function fleetEditor(back) {
   const fleet = [...P.fleet];
+  let wid = worldById(fleetEditor.world) ? fleetEditor.world : WORLDS[0].id;
   const total = () => fleet.reduce((a, id) => a + shipById(id).size, 0);
-  const sum = h('div.fsum');
-  const list = h('div.flist');
+  const sum = h('div.fsum.panel'), tabs = h('div.ftabs', { role: 'tablist' }), list = h('div.fgrid');
+  const keep = () => { P.fleet = [...fleet]; save(); };
   function paint() {
+    fleetEditor.world = wid;
     const fits = WORLDS.filter((w) => fleetFits(fleet, openCount(makeGrid(w))));
-    sum.replaceChildren(h('b', { text: `${fleet.length} ship${fleet.length === 1 ? '' : 's'} · ${total()} cells` }),
-      h('small', { text: fleet.length ? `Fits ${fits.length} of ${WORLDS.length} worlds${fits.length < WORLDS.length ? ` (too big for: ${WORLDS.filter((w) => !fits.includes(w)).map((w) => w.name).join(', ')})` : ''}` : 'Add ships below. Use it with Rules › Fleet: My fleet.' }),
-      h('div.pics', {}, ...fleet.map((id, i) => h('button.fs', { type: 'button', title: `Remove ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } } }, shipPic(id, 14, true)))));
-    let wid = '';
-    list.replaceChildren(...FLEET_SHIPS.flatMap((s) => {
-      const out = [];
-      if (s.world !== wid) { wid = s.world; out.push(h('h4', { text: worldById(wid).name })); }
+    sum.replaceChildren(
+      h('div.fhead', {}, h('b', { text: `Your fleet: ${fleet.length} ship${fleet.length === 1 ? '' : 's'} · ${total()} cells` }),
+        h('small', { text: fleet.length ? `Fits ${fits.length} of ${WORLDS.length} worlds${fits.length < WORLDS.length ? ` (too big for ${WORLDS.length - fits.length})` : ''}. Use it with Rules › Fleet: My own fleet.` : 'Empty: add ships below. Use it with Rules › Fleet: My own fleet.' }),
+        fleet.length ? btn('Clear all', () => { fleet.length = 0; keep(); paint(); }, 'ghost tiny') : null),
+      h('div.pics', {}, ...(fleet.length ? fleet.map((id, i) => h('button.fs', { type: 'button', title: `Take out ${shipById(id).name}`, 'aria-label': `Take out ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); keep(); paint(); } } }, shipPic(id, isPhone() ? 9 : 12, true))) : [h('small', { text: '12 ships at most.' })])));
+    tabs.replaceChildren(...WORLDS.map((w, i) => {
+      const n = fleet.filter((id) => shipById(id).world === w.id).length;
+      const b = h(`button.ftab${w.id === wid ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': w.id === wid ? 'true' : 'false', title: w.name, on: { click: () => { wid = w.id; sfx.move(); paint(); tabs.querySelector('.ftab.on')?.focus(); } } },
+        paintThumb(h('canvas.wthumb', { 'aria-hidden': 'true' }), w, 40, 22), h('span', { text: `${i + 1}. ${w.name}` }), n ? h('i.fcount', { text: String(n) }) : null);
+      return b;
+    }));
+    list.replaceChildren(...FLEET_SHIPS.filter((s) => s.world === wid).map((s) => {
       const n = fleet.filter((x) => x === s.id).length;
-      out.push(h('div.fitem', {}, shipPic(s.id, isPhone() ? 14 : 20, true), h('div.lab', {}, h('b', { text: s.name }), h('small', { text: `${s.size} cell${s.size > 1 ? 's' : ''} · ${s.blurb}` })),
-        btn('-', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } }, 'ghost sq'),
-        h('span.n', { text: String(n) }),
-        btn('+', () => { if (fleet.length >= 12) { toast('12 ships at most.'); return; } fleet.push(s.id); P.fleet = [...fleet]; save(); paint(); }, 'sq')));
-      return out;
+      return h(`div.fcard${n ? '.in' : ''}`, {}, h('div.fpic', {}, shipPic(s.id, isPhone() ? 14 : 26, true)),
+        h('b', { text: s.name }), h('small.fsize', { text: `${s.size} cell${s.size > 1 ? 's' : ''}` }), h('small.fblurb', { text: s.blurb }),
+        h('div.fbtns', {}, btn('-', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); keep(); paint(); } }, 'ghost sq'),
+          h('span.n', { text: String(n) }),
+          btn('+', () => { if (fleet.length >= 12) { toast('12 ships at most.'); return; } fleet.push(s.id); keep(); paint(); }, 'sq')));
     }));
   }
   paint();
-  sum.classList.add('panel');
-  show('fleet', h('div.screen.fleetS', {}, header('Fleet editor', back), sum, h('p.hint', { text: `${FLEET_SHIPS.length} ships and creatures to pick from (${SHIPS.length - FLEET_SHIPS.length} boss flagships stay with their bosses).` }), list,
+  show('fleet', h('div.screen.fleetS', {}, header('Fleet editor', back), sum, tabs, list,
     ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Add / remove', 'A'], backKeys], [['+ / -', 'Add or remove'], ['Tap a ship above', 'Take it out']])));
 }
 

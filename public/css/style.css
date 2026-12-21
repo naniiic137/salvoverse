@@ -583,7 +583,27 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .galdetail .pcard { width: 100%; }
 
 /* ---------- fleet editor, how to, online ---------- */
+.screen.fleetS { max-width: 1320px; }
 .fsum { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 56px; z-index: 4; }
+.fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.fhead b { font: 400 13px var(--pixel); color: var(--head); letter-spacing: 1px; }
+.fhead small { font-size: 18px; flex: 1; min-width: 200px; }
+.ftabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.ftab { position: relative; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 2px 6px; cursor: pointer; text-align: left; color: var(--ink); border: 6px solid transparent; border-image: var(--sk-brass) 4 / 6px; background: var(--paper-2); background-clip: padding-box; min-width: 0; }
+.ftab canvas { width: 48px; height: auto; flex: none; border: 2px solid #24140c; }
+.ftab span { font: 400 9px/1.25 var(--pixel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ftab .fcount { position: absolute; right: -4px; top: -6px; min-width: 18px; padding: 1px 3px; font: 400 9px/1.2 var(--pixel); font-style: normal; text-align: center; color: #2a1806; background: #f2c14e; border: 2px solid #24140c; }
+.ftab.on { border-image-source: var(--sk-teal); background: var(--paper-3); }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.fcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; text-align: center; border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper-2); background-clip: padding-box; }
+.fcard.in { border-image-source: var(--sk-teal); }
+.fcard .fpic { min-height: 110px; display: grid; place-items: center; }
+.fcard .fpic .shippic { max-width: 100%; height: auto; }
+.fcard b { font: 400 11px var(--pixel); color: var(--head); }
+.fcard .fsize { font: 400 10px var(--pixel); color: var(--dim); }
+.fcard .fblurb { font-size: 17px; line-height: 1.05; flex: 1; }
+.fbtns { display: flex; align-items: center; gap: 8px; }
+.fbtns .n { min-width: 24px; text-align: center; font: 400 14px var(--pixel); }
 .flist { display: flex; flex-direction: column; gap: 6px; }
 .fitem { display: grid; grid-template-columns: 150px 1fr 46px 30px 46px; gap: 8px; align-items: center; padding: 2px 6px; border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper-2); background-clip: padding-box; }
 .fitem .shippic { justify-self: center; max-width: 150px; }
@@ -725,6 +745,17 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .bossrow { display: flex; overflow-x: auto; }
   .optgrid { grid-template-columns: 1fr; }
   .setgrid { grid-template-columns: 1fr; }
+  .ftabs { display: flex; overflow-x: auto; }
+  .ftab { flex: 0 0 150px; }
+  .fgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .fcard { border-width: 6px; border-image-width: 6px; padding: 2px; gap: 1px; }
+  .fcard .fpic { min-height: 44px; }
+  .fcard b { font-size: 8px; }
+  .fbtns { gap: 2px; }
+  .fbtns .btn.sq { min-width: 36px; min-height: 44px; }
+  .fhead small { font-size: 15px; }
+  .fcard .fblurb { display: none; }
+  .fsum { top: 0; }
   .galwrap { grid-template-columns: 1fr; }
   .galdetail { position: static; order: -1; border-width: 10px; border-image-width: 10px; gap: 4px; }
   .galdetail .quote { display: none; }
