@@ -32,7 +32,7 @@ self.addEventListener('install', (e) => {
 });
 
 // Drop older copies, take over open pages, and tell them which version is here now
-// (a page that is older than this asks for a reload only when it is safe: see main.js).
+// (the page does not act on it yet: an open page keeps running the version it started with).
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();

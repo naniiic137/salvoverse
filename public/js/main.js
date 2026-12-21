@@ -161,7 +161,7 @@ function campaignScreen() {
     list.append(card);
   });
   const el = h('div.screen.campaign', {}, header('Campaign', titleScreen),
-    h('p.hint', { text: `Boss tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)} · every world: a duel, then its boss` }), list);
+    h('p.hint', { text: S.bossFrequency === 'off' ? 'Every world: one duel (boss fights are off in Settings)' : `Boss tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)} · ${{ every: 'every world: a duel, then its boss', every2: 'a duel in every world, a boss in every 2nd', last: 'a duel in every world, one boss at the very end' }[S.bossFrequency]}` }), list);
   show('campaign', el);
   const next = WORLDS.findIndex((_, i) => worldOpen(P, i, S.bossFrequency, allUnlocked()) && stageOf(P, i, S.bossFrequency) !== 'done');
   if (next >= 0) setTimeout(() => list.children[next]?.focus?.(), 30);
@@ -212,7 +212,11 @@ function campaignPlay(i, kind) {
           onEnd: (won, stats) => {
             const got = won ? recordWin(P, w.id, 'duel', S.bossFrequency, stats.shots[0], S.bossScaling) : null;
             if (won) save();
-            resultScreen({ won, stats, seats: [cap, rival], got, next: won && stageOf(P, i, S.bossFrequency) === 'boss' ? ['Face the boss', () => campaignPlay(i, 'boss')] : null, again: () => campaignPlay(i, 'duel'), back: campaignScreen });
+            // a world without a boss (Settings › Boss fights) is done after its duel: offer the next world then
+            const stage = stageOf(P, i, S.bossFrequency);
+            const next = !won ? null : stage === 'boss' ? ['Face the boss', () => campaignPlay(i, 'boss')]
+              : stage === 'done' && i + 1 < WORLDS.length ? ['Next world', () => { campaignScreen(); setTimeout(() => worldCard(i + 1), 60); }] : null;
+            resultScreen({ won, stats, seats: [cap, rival], got, next, again: () => campaignPlay(i, 'duel'), back: campaignScreen });
           } });
       } else {
         const tier = S.bossStartTier + (S.bossScaling ? P.tier : 0);
@@ -964,7 +968,7 @@ function onlineScreen(prefill = '') {
         else if (m.t === 'back') toast('They are back.');
       },
       state(s) { toast(s === 'retrying' ? 'Connection lost: trying again…' : 'Connected again.'); },
-      fail(why) { toast({ unreachable: navigator.onLine === false ? 'You are offline: online play needs a connection.' : 'Can\'t reach the room server.', tryagain: 'The room server is busy: try again.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.', tryagain: 'The room server is busy: try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
+      fail(why) { toast({ unreachable: navigator.onLine === false ? 'You are offline: online play needs a connection.' : 'Can\'t reach the room server.', tryagain: 'The room server is busy: try again.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
     } });
     net.link = link;
     link.open(`${path}?nick=${encodeURIComponent(P.nick || '')}`);

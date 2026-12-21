@@ -173,7 +173,7 @@ canvas.grid:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px;
 .bar > .btn { background: var(--glass); }
 .chip .sprite { width: 48px; height: 74px; flex-shrink: 0; }
 .turnbox { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; }
-.turnbox b { font: 400 15px var(--pixel); color: var(--gt); text-shadow: 2px 2px 0 var(--shadow); background: var(--glass); padding: 6px 10px; white-space: nowrap; }
+.turnbox b { font: 400 15px var(--pixel); color: var(--gt); background: var(--glass); padding: 6px 10px; white-space: nowrap; }
 .shots { display: flex; gap: 3px; min-height: 10px; }
 .shots i { width: 10px; height: 10px; background: var(--mint); }
 .tabs { display: none; gap: 6px; }
