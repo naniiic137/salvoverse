@@ -10,7 +10,13 @@ import { MARKERS } from './boss.js';
 const KEY = 'salvoverse.v1';
 
 export function newProgress() {
-  return { v: 1, worlds: {}, tier: 0, gauntlet: { best: 0 }, markers: ['safe', 'classic'], fleet: [], settings: {}, rules: {}, nick: '' };
+  return { v: 1, worlds: {}, tier: 0, gauntlet: { best: 0 }, markers: ['safe', 'classic'], fleet: [], settings: {}, rules: {}, nick: '', seen: [], tutorial: false };
+}
+/** Explanations shown once (hazards, lessons, powers): has this one been shown? Marks it shown. */
+export function firstTime(p, key) {
+  if (p.seen.includes(key)) return false;
+  p.seen.push(key);
+  return true;
 }
 
 /** A progress object read back from storage, cleaned. */
@@ -28,6 +34,8 @@ export function cleanProgress(raw) {
   if (raw.settings && typeof raw.settings === 'object') p.settings = raw.settings;
   if (raw.rules && typeof raw.rules === 'object') p.rules = raw.rules;
   if (typeof raw.nick === 'string') p.nick = raw.nick.slice(0, 16);
+  if (Array.isArray(raw.seen)) p.seen = [...new Set(raw.seen.filter((s) => typeof s === 'string' && /^[\w:-]{1,40}$/.test(s)))].slice(0, 200);
+  p.tutorial = raw.tutorial === true;
   return p;
 }
 
