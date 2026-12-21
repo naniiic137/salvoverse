@@ -8,8 +8,8 @@
 // Nothing personal is kept: no addresses, no accounts, only an optional short
 // nickname, and the room is wiped when it has been empty for a while.
 
-import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, openCount } from '../../public/js/rules.js';
-import { worldById } from '../../public/js/data/worlds.js';
+import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, isOpen, canFireAt, shapeFleet, fleetRoom } from '../../public/js/rules.js';
+import { worldById, sizedId } from '../../public/js/data/worlds.js';
 import { captainById } from '../../public/js/data/captains.js';
 import { FLEET_SHIPS, shipById } from '../../public/js/data/ships.js';
 
@@ -65,7 +65,7 @@ export function parse(raw) {
   switch (m.t) {
     case 'hi': return { ok: true, msg: { t: 'hi', nick: cleanNick(m.nick) } };
     case 'set': {
-      if (typeof m.world !== 'string' || !worldById(m.world)) return bad;
+      if (typeof m.world !== 'string' || !worldById(m.world) || worldById(m.world).base) return bad;
       const fleet = cleanFleet(m.fleet);
       if (fleet === undefined) return bad;
       return { ok: true, msg: { t: 'set', world: m.world, rules: cleanRules(m.rules || {}), fleet } };
@@ -122,7 +122,7 @@ export function createGate({ per = 20, windowMs = 60_000, maxKeys = 5000 } = {})
 }
 
 export function newRoom(code, now) {
-  return { code, made: now, phase: 'lobby', host: 0, seats: [null, null], world: DEFAULT_WORLD, rules: cleanRules({}), fleet: null, match: null, wins: [0, 0], emptySince: now };
+  return { code, made: now, phase: 'lobby', host: 0, seats: [null, null], world: DEFAULT_WORLD, rules: cleanRules({}), fleet: null, match: null, wins: [0, 0], emptySince: now, deadline: 0 };
 }
 const here = (s) => !!s && !s.gone;
 const anyoneHere = (room) => room.seats.some(here);
@@ -137,8 +137,33 @@ export function view(room, seat) {
   };
 }
 const toAll = (room) => room.seats.map((s, i) => (s ? { to: i, msg: view(room, i) } : null)).filter(Boolean);
-const stateFor = (room, seat, events = []) => ({ to: seat, msg: { t: 'state', view: viewFor(room.match, seat), events: eventsFor(events, seat) } });
-const statesAll = (room, events) => room.seats.map((s, i) => (s ? stateFor(room, i, events) : null)).filter(Boolean);
+/** A battle state for one seat; timer: ms left for the shot now (the turn timer), 0 when there is none. */
+const stateFor = (room, seat, events = [], now = 0) => ({ to: seat, msg: { t: 'state', view: viewFor(room.match, seat), events: eventsFor(events, seat), timer: room.deadline ? Math.max(0, room.deadline - now) : 0 } });
+const statesAll = (room, events, now = 0) => room.seats.map((s, i) => (s ? stateFor(room, i, events, now) : null)).filter(Boolean);
+
+/** The turn timer (rules.timer seconds for each shot): set again after every action, off outside a battle. */
+function armTimer(room, now) {
+  room.deadline = room.phase === 'battle' && room.match && !room.match.over && room.rules.timer ? now + room.rules.timer * 1000 : 0;
+}
+/** Time ran out: the server fires one random shot (at a cell that may be fired at) for the seat whose turn it is. */
+export function timeoutShot(room, now) {
+  if (room.phase !== 'battle' || !room.match || room.match.over || !room.deadline || now < room.deadline) return [];
+  const m = room.match, seat = m.turn, g = makeGrid(worldById(m.world)), board = m.players[seat].board, free = [];
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (isOpen(g, x, y) && canFireAt(board[y * m.w + x])) free.push([x, y]);
+  if (!free.length) { room.deadline = 0; return []; }
+  const [x, y] = free[Math.floor(Math.abs(Math.sin(now / 977 + seat)) * free.length) % free.length];
+  const res = act(m, seat, { t: 'fire', x, y });
+  if (!res.ok) { room.deadline = 0; return []; }
+  let out = room.seats.map((s, i) => (s ? { to: i, msg: { t: 'timeout', seat } } : null)).filter(Boolean);
+  if (m.over) {
+    room.wins[m.winner]++; room.phase = 'over'; room.deadline = 0;
+    for (const s of room.seats) if (s) { s.ready = false; s.setup = null; }
+    return out.concat(statesAll(room, res.events, now), toAll(room));
+  }
+  armTimer(room, now);
+  out = out.concat(statesAll(room, res.events, now));
+  return out;
+}
 
 export function join(room, token, now, makeId, nick = '') {
   let seat = token ? room.seats.findIndex((s) => s && s.token === token) : -1;
@@ -153,7 +178,7 @@ export function join(room, token, now, makeId, nick = '') {
   const s = room.seats[seat];
   s.gone = 0; s.sid = makeId(); room.emptySince = 0;
   const out = toAll(room);
-  if (room.match) out.push(stateFor(room, seat));
+  if (room.match) out.push(stateFor(room, seat, [], now));
   if (back && room.seats[1 - seat]) out.push({ to: 1 - seat, msg: { t: 'back' } });
   return { seat, sid: s.sid, out };
 }
@@ -165,13 +190,14 @@ function free(room, seat, now) {
     if (playing && room.phase === 'battle') {
       room.wins[other]++;
       // the match ends here: the one who stayed wins and gets the final state (both fleets, see finalBoards)
-      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other)); }
+      room.deadline = 0;
+      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other, [], now)); }
     }
     out.push({ to: other, msg: { t: 'left', match: playing } });
     room.host = other;
     room.seats[other].ready = false; room.seats[other].setup = null;
   }
-  room.phase = 'lobby'; room.match = null;
+  room.phase = 'lobby'; room.match = null; room.deadline = 0;
   if (!anyoneHere(room)) room.emptySince = now;
   return out.concat(toAll(room));
 }
@@ -184,22 +210,33 @@ export function drop(room, seat, now) {
   return room.seats[1 - seat] ? [{ to: 1 - seat, msg: { t: 'gone' } }] : [];
 }
 export function expire(room, now) {
-  let out = [];
+  let out = timeoutShot(room, now);
   room.seats.forEach((s, i) => { if (s && s.gone && now - s.gone >= GRACE_MS) out = out.concat(free(room, i, now)); });
   return out;
 }
 export function nextAlarm(room) {
   const times = room.seats.filter((s) => s && s.gone).map((s) => s.gone + GRACE_MS);
   if (!anyoneHere(room) && room.emptySince) times.push(room.emptySince + EMPTY_MS);
+  if (room.deadline) times.push(room.deadline);
   return times.length ? Math.min(...times) : null;
 }
 export const ended = (room, now) => !anyoneHere(room) && !!room.emptySince && now - room.emptySince >= EMPTY_MS;
 
-/** A host's custom fleet must fit the world (at most 35% of its open water). */
-function fleetFitsWorld(fleet, worldId) {
-  if (!fleet) return true;
-  const total = fleet.reduce((a, id) => a + (shipById(id)?.size || 0), 0);
-  return total <= Math.floor(openCount(makeGrid(worldById(worldId))) * 0.35);
+/** The grid a room's match is played on: its world at the rules' grid size. */
+const roomGrid = (worldId, rules) => makeGrid(worldById(sizedId(worldId, rules.size)));
+/** A seat's fleet under the room's rules: the captain's (or the host's own list), cut to the rules and the grid (shapeFleet). */
+const roomFleet = (room, captain, seat) => shapeFleet(fleetFor(room.world, captain, seat, room.fleet), room.rules, roomGrid(room.world, room.rules));
+/**
+ * Can these settings make a match? A host's custom fleet must fit (at most 35% of the open water), and the
+ * fleet rules must leave at least one ship. → null when fine, or the reason (sent back to the host).
+ */
+function setupProblem(fleet, worldId, rules) {
+  const g = roomGrid(worldId, rules);
+  if (fleet && fleet.reduce((a, id) => a + (shipById(id)?.size || 0), 0) > fleetRoom(g)) return 'fleet too big for this world';
+  const w = worldById(worldId);
+  const lists = fleet ? [fleet] : w.factions.map((f) => f.fleet);
+  if (lists.some((l) => !shapeFleet(l, rules, g).length)) return 'these fleet rules leave no ship that fits: allow bigger or odd-shaped ships';
+  return null;
 }
 
 /** A checked message from seat. → { out: [{ to, msg }], save }. makeSeed() deals the match's random seed. */
@@ -211,7 +248,7 @@ export function message(room, seat, msg, now, makeSeed) {
     case 'hi': me.nick = msg.nick; return { out: toAll(room), save: true };
     case 'set':
       if (room.host !== seat || (room.phase !== 'lobby' && room.phase !== 'over')) return none;
-      if (!fleetFitsWorld(msg.fleet, msg.world)) return { out: [{ to: seat, msg: { t: 'nope', why: 'fleet too big for this world' } }], save: false };
+      { const why = setupProblem(msg.fleet, msg.world, msg.rules); if (why) return { out: [{ to: seat, msg: { t: 'nope', why } }], save: false }; }
       room.world = msg.world; room.rules = msg.rules; room.fleet = msg.fleet;
       for (const s of room.seats) if (s) s.ready = false;
       return { out: toAll(room), save: true };
@@ -226,15 +263,16 @@ export function message(room, seat, msg, now, makeSeed) {
     }
     case 'fleet': {
       if (room.phase !== 'setup') return none;
-      const fleet = fleetFor(room.world, msg.captain, seat, room.fleet);
-      const chk = checkFleet(makeGrid(worldById(room.world)), fleet, msg.places, room.rules.touch);
+      const fleet = roomFleet(room, msg.captain, seat);
+      const chk = checkFleet(roomGrid(room.world, room.rules), fleet, msg.places, room.rules.touch);
       if (!chk.ok) return { out: [{ to: seat, msg: { t: 'nope', why: `fleet: ${chk.why}` } }], save: false };
       me.setup = { captain: msg.captain, places: msg.places, fleet };
       if (them?.setup) {
         const seats = [room.seats[0].setup, room.seats[1].setup];
-        room.match = createMatch({ world: room.world, fleets: seats.map((x) => x.fleet), captains: seats.map((x) => x.captain), places: seats.map((x) => x.places), rules: room.rules, seed: makeSeed() });
+        room.match = createMatch({ world: sizedId(room.world, room.rules.size), fleets: seats.map((x) => x.fleet), captains: seats.map((x) => x.captain), places: seats.map((x) => x.places), rules: room.rules, seed: makeSeed() });
         room.phase = 'battle';
-        return { out: toAll(room).concat(statesAll(room, [])), save: true };
+        armTimer(room, now);
+        return { out: toAll(room).concat(statesAll(room, [], now)), save: true };
       }
       return { out: toAll(room), save: true };
     }
@@ -242,9 +280,10 @@ export function message(room, seat, msg, now, makeSeed) {
       if (room.phase !== 'battle' || !room.match) return none;
       const res = act(room.match, seat, msg.t === 'fire' ? { t: 'fire', x: msg.x, y: msg.y } : { t: 'power', x: msg.x, y: msg.y, r: msg.r });
       if (!res.ok) return { out: [{ to: seat, msg: { t: 'nope', why: res.why } }], save: false };
-      let out = statesAll(room, res.events);
+      armTimer(room, now);
+      let out = statesAll(room, res.events, now);
       if (room.match.over) {
-        room.wins[room.match.winner]++; room.phase = 'over';
+        room.wins[room.match.winner]++; room.phase = 'over'; room.deadline = 0;
         for (const s of room.seats) if (s) { s.ready = false; s.setup = null; }
         out = out.concat(toAll(room));
       }

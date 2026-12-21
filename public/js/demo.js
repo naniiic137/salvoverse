@@ -60,17 +60,52 @@ export function runDemo(name, api) {
       api.resultScreen({ won: m.winner === 0, stats, seats: [caps[0].id, caps[caps.length - 1].id], again: () => {}, back: api.titleScreen });
       break;
     }
+    case 'backtest': {
+      // the result screen's Back (click, then Escape) must leave it: says BACK OK or BACK FAILED in the console
+      const end = (how) => {
+        const f = createMatch({ world: w.id, fleets: [fleetFor(w.id, caps[0].id, 0), fleetFor(w.id, caps[1].id, 1)], captains: [caps[0].id, caps[1].id], places: [autoPlace(makeGrid(w), fleetFor(w.id, caps[0].id, 0), rng), autoPlace(makeGrid(w), fleetFor(w.id, caps[1].id, 1), rng)], rules, seed: 3 });
+        api.setEndBoards({ world: w, seat: 0, names: [caps[0].name, caps[1].name], hotseat: false, stats: { shots: [3, 4], hits: [1, 2], powers: [0, 1] }, mode: 'quick', get: () => finalBoards(f) });
+        api.resultScreen({ won: false, stats: { shots: [3, 4], hits: [1, 2], powers: [0, 1] }, seats: [caps[0].id, caps[1].id], again: () => {}, back: () => api.campaignScreen() });
+        setTimeout(() => {
+          if (how === 'click') document.querySelector('.result [data-back]')?.click();
+          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          setTimeout(() => { const ok = document.body.dataset.screen === 'campaign'; console[ok ? 'log' : 'error'](`BACK ${how} ${ok ? 'OK' : 'FAILED'}`); if (how === 'click') end('escape'); }, 300);
+        }, 400);
+      };
+      end('click');
+      break;
+    }
+    case 'lobby': case 'lobbyguest': {
+      // the room screen with a made-up room (nothing is sent: the link only logs)
+      const host = name === 'lobby';
+      const meta = { t: 'room', code: 'K7QPX', you: host ? 0 : 1, host, phase: 'lobby', world: w.id, rules: { shots: 2, extra: true, powers: true, charge: 'fast', touch: false, hazards: true, first: 'random', phases: true, timer: 60 }, fleet: null, wins: [1, 0],
+        seats: [{ here: true, ready: !host, nick: 'Captain Ann', placed: false, captain: null }, host ? null : { here: true, ready: false, nick: 'Bob', placed: false, captain: null }] };
+      api.lobbyScreen(meta, { send: (m) => { console.log('would send', JSON.stringify(m)); return true; } }, api.titleScreen);
+      break;
+    }
+    case 'gauntlet': api.gauntletStart(); break;
+    case 'rulesheet': api.setupScreen(q.get('mode') || 'quick'); setTimeout(() => document.querySelector('.rulesbar .btn.edit')?.click(), 300); break;
+    case 'pickcap': api.setupScreen('quick'); setTimeout(() => document.querySelectorAll('.vchange')[1]?.click(), 300); break;
+    case 'pause': {
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[1].id, 1);
+      api.S.hints = false;
+      api.startLocal({ mode: 'quick', world: w, rules: { ...rules, shots: 2, extra: true }, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      setTimeout(() => document.querySelector('.bar .btn')?.click(), 500);
+      break;
+    }
+    case 'gallery': if (q.get('tab')) api.P.galleryTab = q.get('tab'); if (q.get('all')) api.S.unlockAll = true; api.captainsGallery(); break;
+    case 'hotseat': api.setupScreen('hotseat'); break;
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;
     case 'quick': api.setupScreen('quick'); break;
-    case 'practice': api.practiceStart(); break;
+    case 'practice': if (q.get('tab')) api.P.practiceTab = q.get('tab'); api.practiceStart(); break;
     case 'cheats': {
       // straight into a practice battle with the cheat panel open
       api.P.practice = { world: w.id, xray: true, charge: true };
       api.practiceStart();
-      setTimeout(() => { document.querySelector('.row.sticky .btn')?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
+      setTimeout(() => { [...document.querySelectorAll('.btn.go')].find((b) => b.offsetParent)?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
       break;
     }
     case 'tutorial': api.tutorialStart(api.titleScreen); break;
@@ -103,16 +138,51 @@ export function runDemo(name, api) {
         for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'touch' }));
       };
       api.S.hideScreen = true;
+      const waitFor = async (sel, ms = 6000) => { const t0 = Date.now(); while (!document.querySelector(sel) && Date.now() - t0 < ms) await wait(100); };
       (async () => {
         api.titleScreen(); await wait(200);
         click('.menu .btn', name === 'flow-quick' ? 1 : 3); await wait(200);
-        click(`.wchip`, WORLDS.indexOf(w)); await wait(100);
-        click('.row.sticky .btn'); await wait(200);
-        const pick = async () => { click('.capdetail .btn'); await wait(200); click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(250); };
+        click('.wtile', WORLDS.indexOf(w)); await wait(150);
+        click('.btn.go'); await wait(250);
+        const pick = async () => { click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(250); };
         await pick();
         if (name === 'flow-hotseat') { click('.hidebox .btn'); await wait(200); await pick(); if (q.get('stop') === 'hide') return; click('.hidebox .btn'); await wait(300); }
         const cv = document.querySelector('.gw.foe canvas');
-        for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; click('.modal-back.hide .btn'); await wait(900); } }
+        for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; await waitFor('.modal-back.hide .btn'); click('.modal-back.hide .btn'); await wait(900); } }
+      })().catch((e) => console.error(e));
+      break;
+    }
+    case 'flow-play': {
+      // a whole quick match through the real screens, to the result screen (then Back, if back=1)
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const click = (sel, i = 0) => { const el = document.querySelectorAll(sel)[i]; if (!el) throw new Error(`no ${sel}`); el.click(); };
+      const tap = (cv, x, y) => {
+        const r = cv.getBoundingClientRect(), cs = r.width / (w.grid[0].length + 0.9);
+        const gx = r.left + (0.9 + x + 0.5) * cs, gy = r.top + (0.9 + y + 0.5) * cs;
+        for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'touch' }));
+      };
+      Object.assign(api.S, { pace: 'fast', confirm: false, hints: false, tutorial: false, aiSpeed: 0 });
+      api.P.tutorial = true;
+      api.P.rules = { ...api.P.rules, quick: { ...(api.P.rules?.quick || {}), shots: Number(q.get('shots') || 3) }, quickWorld: w.id };
+      const practice = q.get('mode') === 'practice';
+      if (practice) api.P.practice = { ...(api.P.practice || {}), world: w.id, shots: 3, botSpeed: 0 };
+      (async () => {
+        api.titleScreen(); await wait(200);
+        click('.menu .btn', practice ? 5 : 1); await wait(400);
+        [...document.querySelectorAll('.btn.go')].find((b) => b.offsetParent !== null).click(); await wait(300);
+        click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(600);
+        const cells = [];
+        for (let y = 0; y < w.grid.length; y++) for (let x = 0; x < w.grid[0].length; x++) if (w.grid[y][x] === '.') cells.push([x, y]);
+        for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+        let k = 0;
+        const t0 = Date.now();
+        while (document.body.dataset.screen === 'battle' && Date.now() - t0 < 120000) {
+          const b = document.querySelector('.screen.battle');
+          if (b?.dataset.ready === '1') { const [x, y] = cells[k++ % cells.length]; tap(b.querySelector('.gw.foe canvas'), x, y); await wait(30); } else await wait(50);
+        }
+        console.log(`FLOW-PLAY: ${document.body.dataset.screen} after ${k} taps`);
+        if (document.body.dataset.screen !== 'result') { console.error('FLOW-PLAY did not reach the result screen'); return; }
+        if (q.get('back')) { await wait(800); document.querySelector('.result [data-back]').click(); await wait(300); if (document.body.dataset.screen !== (practice ? 'practice' : 'quick')) console.error(`BACK FAILED: ${document.body.dataset.screen}`); }
       })().catch((e) => console.error(e));
       break;
     }

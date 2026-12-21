@@ -202,6 +202,33 @@ export function createScene(canvas) {
   return { resize, draw, get scale() { return scale; }, get size() { return [W, H]; } };
 }
 
+const thumbs = new Map();
+/**
+ * A still picture of a world's scene, W×H scene pixels (sky, clouds, far layer, sea), made once and kept:
+ * the world pickers and the versus stage show it scaled up.
+ */
+export function sceneThumb(world, W = 80, H = 45) {
+  W = Math.max(8, Math.round(W)); H = Math.max(8, Math.round(H));
+  const key = `${world.backdrop}|${W}x${H}`;
+  if (thumbs.has(key)) return thumbs.get(key);
+  const L = lookOf(world), hz = Math.round(H * (L.under ? 0.98 : L.space ? 0.99 : 0.62));
+  const [c, x] = mk(W, H);
+  x.drawImage(skyLayer(L, W, H), 0, 0);
+  const cl = cloudLayer(L, W, H); if (cl) x.drawImage(cl, 0, 0);
+  if (L.far !== 'none') x.drawImage(farLayer(L, W, H, hz), 0, 0);
+  if (!L.space) { const s = seaLayer(L, W, H, hz); if (s) x.drawImage(s, 0, 0); }
+  if (thumbs.size > 80) thumbs.clear();
+  thumbs.set(key, c);
+  return c;
+}
+/** Copies a world's still picture into a canvas element (the element keeps its own size). */
+export function paintThumb(canvas, world, W, H) {
+  const img = sceneThumb(world, W, H);
+  canvas.width = img.width; canvas.height = img.height;
+  const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0);
+  return canvas;
+}
+
 /** The title's ship: a little galleon bobbing across the sea (drawn on the scene). */
 export function titleShip(ctx, W, H, t, hz) {
   const x = Math.round(W * (W > 260 ? 0.16 : 0.22) + Math.sin(t / 4000) * W * 0.04), y = Math.round(hz + (H - hz) * 0.35 + Math.sin(t / 600) * 1.2);
@@ -217,75 +244,138 @@ export function titleShip(ctx, W, H, t, hz) {
 }
 
 // ---------------------------------------------------------------- the world map
-/** Where each world sits on the map (in map pixels). wide: landscape map 480×270, else portrait 270×480. */
+/** Where each world sits on the map (in map pixels). wide: landscape map 640×360, else portrait 360×640. */
+const AT_WIDE = [[42, 236], [100, 214], [158, 238], [216, 212], [274, 236], [332, 210], [390, 232], [446, 186], [404, 128], [344, 104], [286, 128], [226, 100], [166, 124], [106, 96], [50, 56]];
+const AT_TALL = [[56, 448], [146, 446], [222, 408], [150, 378], [62, 352], [112, 312], [204, 296], [232, 248], [168, 214], [80, 200], [36, 156], [116, 138], [208, 118], [150, 72], [60, 40]];
+// the first layout (480×270 / 270×480) stretched onto the bigger map, leaving room round the edges for the pictures
+const fitAt = (a, [x0, xk, x1], [y0, yk, y1]) => a.map(([x, y]) => [Math.round(x0 + (x - x1) * xk), Math.round(y0 + (y - y1) * yk)]);
 export const MAP = {
-  wide: { w: 480, h: 270, hz: 150, at: [[42, 236], [100, 214], [158, 238], [216, 212], [274, 236], [332, 210], [390, 232], [446, 186], [404, 128], [344, 104], [286, 128], [226, 100], [166, 124], [106, 96], [50, 56]] },
-  tall: { w: 270, h: 480, hz: 262, at: [[56, 448], [146, 446], [222, 408], [150, 378], [62, 352], [112, 312], [204, 296], [232, 248], [168, 214], [80, 200], [36, 156], [116, 138], [208, 118], [150, 72], [60, 40]] },
+  wide: { w: 640, h: 360, hz: 188, at: fitAt(AT_WIDE, [0, 4 / 3, 0], [60, 250 / 182, 56]) },
+  tall: { w: 360, h: 640, hz: 341, at: fitAt(AT_TALL, [48, 1.347, 36], [56, 1.284, 40]) },
 };
-/** One little picture per world on the map. */
-function mapIcon(x, cx, cy, w, locked) {
-  const P = (dx, dy, ww, hh, col) => R(x, cx + dx, cy + dy, ww, hh, locked ? mix(col, '#6a6a7a', 0.7) : col);
-  const st = w.backdrop, p = w.pal;
-  P(-14, 9, 28, 3, 'rgba(0,0,0,0.25)');
+/** One world's picture on the map, drawn at 1 dot per pixel into a small canvas (the map shows it at 2×). */
+function mapIcon(x, cx, cy, w) {
+  const P = (dx, dy, ww, hh, col) => R(x, cx + dx, cy + dy, ww, hh, col);
+  const st = w.backdrop, p = w.pal, space = w.kind === 'space';
+  // the ground it stands on: a sandy island ringed with shallows, or a small planet
+  if (space) { for (let yy = -9; yy <= 9; yy++) { const ww = Math.round(Math.sqrt(81 - yy * yy) * 1.15); P(-ww, yy + 4, ww * 2, 1, yy < -3 ? shade(p.accent, 0.18) : yy > 5 ? shade(p.accent, -0.3) : p.accent); } P(-6, -3, 3, 2, 'rgba(255,255,255,0.5)'); }
+  else { P(-15, 9, 30, 3, 'rgba(160,230,255,0.55)'); P(-13, 7, 26, 3, '#e8d8a0'); P(-11, 6, 22, 1, '#f4e8b8'); }
   switch (st) {
-    case 'waves': P(-13, 2, 26, 8, '#e8d8a0'); P(-10, -2, 20, 6, '#5aa05a'); P(-1, -16, 2, 14, '#7a5a3a'); P(-7, -18, 14, 3, '#3a8a4a'); P(-4, -20, 8, 2, '#4a9a5a'); break;
-    case 'bubbles': P(-12, 0, 24, 10, '#2a9a8a'); P(-9, -6, 4, 10, '#ff8a9a'); P(-3, -10, 4, 14, '#ff9f6b'); P(4, -5, 4, 9, '#ffb0c0'); P(-11, -10, 2, 2, '#c8ffe8'); P(9, -14, 2, 2, '#c8ffe8'); break;
-    case 'gulls': P(-12, 2, 24, 8, '#8a7a6a'); P(-9, -10, 7, 14, '#7a6a5a'); P(2, -14, 8, 18, '#6a5a4a'); P(3, -16, 4, 2, '#f4f4f0'); P(-6, -18, 2, 1, '#ffffff'); P(-3, -18, 2, 1, '#ffffff'); break;
-    case 'snow': P(-13, 2, 26, 8, '#dcecf6'); P(-8, -10, 16, 13, '#f4fbff'); P(-8, -10, 5, 13, '#a8cce0'); P(-2, -14, 6, 4, '#ffffff'); break;
-    case 'current': P(-13, -2, 6, 12, '#4a5458'); P(7, -2, 6, 12, '#4a5458'); for (let k = 0; k < 3; k++) P(-6 + k * 4, 2 + k, 3, 1, '#c8e8f4'); P(-6, -8, 2, 6, '#3a4448'); break;
-    case 'embers': P(-13, 2, 26, 8, '#3a1a14'); P(-10, -6, 20, 9, '#4a2018'); P(-5, -12, 10, 7, '#5a2818'); P(-2, -13, 4, 2, '#ff8a3d'); P(-1, -17, 2, 4, '#ffd23f'); break;
-    case 'shimmer': P(-12, 4, 24, 6, '#a898dc'); P(-1, -14, 2, 18, '#f4e8ff'); P(-5, -8, 10, 10, '#d3c2ff'); P(-3, -11, 6, 4, '#ffffff'); break;
-    case 'beam': P(-12, 3, 24, 7, '#3a3a4a'); P(-3, -16, 6, 19, '#e8e0d0'); P(-3, -12, 6, 3, '#c8483a'); P(-3, -5, 6, 3, '#c8483a'); P(-4, -20, 8, 4, '#ffe28a'); P(4, -19, 10, 2, 'rgba(255,240,180,0.6)'); break;
-    case 'stars': for (let k = -2; k <= 2; k++) { P(k * 5, -10, 1, 18, '#7a7aff'); P(-10, k * 4 - 2, 21, 1, '#7a7aff'); } P(-3, -5, 6, 6, '#5ef2d6'); break;
-    case 'asteroids': P(-10, -6, 10, 8, '#7a6a88'); P(2, 0, 9, 7, '#5a4a68'); P(-4, -14, 6, 5, '#8a7a98'); P(-9, -6, 4, 2, '#9a8aa8'); break;
-    case 'nebula': P(-13, -6, 26, 12, 'rgba(255,143,208,0.5)'); P(-8, -10, 16, 6, 'rgba(178,141,255,0.6)'); P(-6, -2, 12, 3, '#9a8ad0'); P(-3, -5, 6, 3, '#bfe8ff'); break;
-    case 'streams': for (let k = 0; k < 3; k++) P(-12 + k * 3, -8 + k * 6, 18, 2, k % 2 ? '#4ff0ff' : '#ffe04f'); P(5, -9, 4, 4, '#ffffff'); break;
-    case 'vortex': for (let k = 0; k < 24; k++) { const a = k * 0.26; P(Math.cos(a) * 11, Math.sin(a) * 4, 2, 1, '#ffb070'); } P(-4, -4, 8, 8, '#000000'); break;
-    case 'halo': for (let k = 0; k < 28; k++) { const a = k * 0.224; P(Math.cos(a) * 12, Math.sin(a) * 6, 2, 2, '#9fd8ff'); } P(-3, -3, 6, 6, '#24345e'); break;
-    case 'hive': P(-10, -12, 20, 22, '#6a4210'); for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) P(-8 + k * 6 + (j % 2) * 3, -10 + j * 6, 4, 4, '#ffb03f'); P(-12, 8, 24, 2, '#3a2208'); break;
+    case 'waves': P(-10, 1, 20, 6, '#5aa05a'); P(-8, 0, 16, 1, '#7ac07a'); P(-1, -13, 2, 14, '#7a5a3a'); P(-7, -15, 14, 3, '#3a8a4a'); P(-4, -17, 8, 2, '#4a9a5a'); P(4, 2, 4, 3, '#8a5a3a'); P(4, 1, 4, 1, '#c8483a'); break;
+    case 'bubbles': P(-11, 2, 22, 6, '#2a9a8a'); P(-9, -6, 4, 10, '#ff8a9a'); P(-3, -11, 4, 15, '#ff9f6b'); P(4, -5, 4, 9, '#ffb0c0'); P(-12, -12, 2, 2, '#c8ffe8'); P(9, -15, 2, 2, '#c8ffe8'); P(7, -9, 1, 1, '#c8ffe8'); break;
+    case 'gulls': P(-11, 2, 22, 6, '#8a7a6a'); P(-9, -10, 7, 14, '#7a6a5a'); P(2, -15, 8, 19, '#6a5a4a'); P(3, -17, 6, 2, '#f4f4f0'); P(-6, -19, 2, 1, '#ffffff'); P(-3, -20, 2, 1, '#ffffff'); P(-4, -19, 1, 1, '#ffffff'); break;
+    case 'snow': P(-12, 2, 24, 6, '#dcecf6'); P(-8, -10, 16, 13, '#f4fbff'); P(-8, -10, 5, 13, '#a8cce0'); P(-2, -14, 6, 4, '#ffffff'); P(5, -4, 5, 7, '#c8e0f0'); break;
+    case 'current': P(-12, -2, 6, 10, '#4a5458'); P(6, -4, 6, 12, '#4a5458'); P(-12, -3, 6, 1, '#6a7478'); P(6, -5, 6, 1, '#6a7478'); for (let k = 0; k < 3; k++) P(-5 + k * 4, 1 + k, 3, 1, '#c8e8f4'); P(-5, -9, 2, 7, '#3a4448'); P(-4, -10, 5, 3, '#e8e0d0'); break;
+    case 'embers': P(-12, 2, 24, 6, '#3a1a14'); P(-10, -5, 20, 8, '#4a2018'); P(-6, -11, 12, 7, '#5a2818'); P(-2, -12, 4, 2, '#ff8a3d'); P(-1, -17, 2, 5, '#ffd23f'); P(-3, -14, 1, 2, '#ff6a2a'); P(2, -15, 1, 2, '#ff6a2a'); break;
+    case 'shimmer': P(-11, 3, 22, 5, '#a898dc'); P(-1, -15, 2, 18, '#f4e8ff'); P(-6, -8, 4, 11, '#d3c2ff'); P(3, -10, 4, 13, '#c3b2f2'); P(-3, -12, 2, 4, '#ffffff'); break;
+    case 'beam': P(-11, 3, 22, 5, '#3a3a4a'); P(-3, -15, 6, 18, '#e8e0d0'); P(-3, -11, 6, 3, '#c8483a'); P(-3, -4, 6, 3, '#c8483a'); P(-4, -19, 8, 4, '#ffe28a'); P(4, -18, 12, 2, 'rgba(255,240,180,0.7)'); break;
+    case 'stars': for (let k = -2; k <= 2; k++) { P(k * 4, -8, 1, 14, '#9a9aff'); P(-8, k * 3 - 1, 17, 1, '#9a9aff'); } P(-2, -3, 5, 5, '#5ef2d6'); break;
+    case 'asteroids': P(-9, -5, 9, 7, '#9a8aa8'); P(2, -1, 7, 6, '#7a6a88'); P(-3, -12, 5, 4, '#aa9ab8'); P(-8, -5, 3, 1, '#c8b8d8'); break;
+    case 'nebula': P(-12, -6, 24, 10, 'rgba(255,143,208,0.6)'); P(-8, -10, 16, 6, 'rgba(178,141,255,0.7)'); P(-6, -2, 12, 3, '#9a8ad0'); P(-3, -5, 6, 3, '#bfe8ff'); break;
+    case 'streams': for (let k = 0; k < 3; k++) P(-11 + k * 3, -8 + k * 5, 18, 2, k % 2 ? '#4ff0ff' : '#ffe04f'); P(5, -9, 4, 4, '#ffffff'); break;
+    case 'vortex': for (let k = 0; k < 28; k++) { const a = k * 0.226; P(Math.round(Math.cos(a) * 11), Math.round(Math.sin(a) * 4) - 3, 2, 1, k % 2 ? '#ffb070' : '#ffd0a0'); } P(-4, -7, 8, 8, '#000000'); break;
+    case 'halo': for (let k = 0; k < 30; k++) { const a = k * 0.21; P(Math.round(Math.cos(a) * 12), Math.round(Math.sin(a) * 5) - 3, 2, 2, '#9fd8ff'); } P(-3, -6, 6, 6, '#24345e'); break;
+    case 'hive': P(-9, -12, 18, 20, '#6a4210'); for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) P(-7 + k * 5 + (j % 2) * 2, -10 + j * 6, 4, 4, '#ffb03f'); P(-11, 7, 22, 2, '#3a2208'); break;
     default: P(-8, -8, 16, 16, p.accent);
   }
 }
+const iconCache = new Map();
+/** The picture of a world on the map: 40×40 dots (locked: dimmed and greyed), cached. */
+function islandArt(w, locked) {
+  const key = `${w.id}|${locked ? 1 : 0}`;
+  if (iconCache.has(key)) return iconCache.get(key);
+  const [c, x] = mk(40, 40);
+  mapIcon(x, 20, 24, w);
+  if (locked) {
+    // greyed and darkened, but the shape still reads
+    const d = x.getImageData(0, 0, 40, 40), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const g = (a[i] * 0.3 + a[i + 1] * 0.55 + a[i + 2] * 0.15) * 0.62 + 18; a[i] = g; a[i + 1] = g; a[i + 2] = g + 14; }
+    x.putImageData(d, 0, 0);
+  }
+  iconCache.set(key, c);
+  return c;
+}
+/** A tiny padlock (9×10) at x, y. */
+function padlock(ctx, x, y) {
+  R(ctx, x + 1, y, 7, 6, '#24140c'); R(ctx, x + 2, y + 1, 5, 4, '#24140c'); R(ctx, x + 3, y + 1, 3, 3, 'rgba(0,0,0,0)');
+  R(ctx, x + 2, y + 1, 1, 4, '#c8c0d0'); R(ctx, x + 6, y + 1, 1, 4, '#c8c0d0'); R(ctx, x + 3, y, 3, 1, '#c8c0d0');
+  R(ctx, x, y + 4, 9, 6, '#24140c'); R(ctx, x + 1, y + 5, 7, 4, '#f2c14e'); R(ctx, x + 4, y + 6, 1, 2, '#24140c');
+}
+/** The parts of the map that never move (sky, planet, sea, route, islands, plates): painted once per state. */
+let mapBase = null, mapBaseKey = '';
+function paintMapBase(worlds, nodes, M) {
+  const key = `${M.w}|${nodes.map((n) => `${n.open ? 1 : 0}${n.stars}${n.bossDone ? 1 : 0}${n.boss ? 1 : 0}${n.next ? 1 : 0}`).join('')}`;
+  if (mapBase && mapBaseKey === key) return mapBase;
+  const W = M.w, H = M.h, hz = M.hz;
+  const [c, ctx] = mk(W, H);
+  // space above, sea below, a sunset glow at the horizon
+  const sky = ['#0b0a24', '#141238', '#201a4a', '#3a2458', '#6a3a62', '#b8606a', '#f0a070'];
+  const bh = hz / sky.length;
+  sky.forEach((col, i) => { R(ctx, 0, i * bh, W, bh + 1, col); if (i) for (let xx = i % 2; xx < W; xx += 2) R(ctx, xx, i * bh, 1, 1, sky[i - 1]); });
+  for (let k = 0; k < 200; k++) R(ctx, hash(k + 1) * W, hash(k + 2) * hz * 0.85, 1, 1, k % 9 ? 'rgba(255,255,255,0.45)' : '#ffffff');
+  disc(ctx, W * 0.8, hz * 0.28, 18, '#5a5ac8'); disc(ctx, W * 0.8 - 5, hz * 0.28 - 5, 13, '#7a7ae0');
+  const sea = ['#2f7cb2', '#2a72a6', '#246698', '#1f5c8c', '#1c5684'];
+  const sh = (H - hz) / sea.length;
+  sea.forEach((col, i) => R(ctx, 0, hz + i * sh, W, sh + 1, col));
+  R(ctx, 0, hz, W, 2, '#ffd8a0');
+  // the route: dashes between the worlds, gold where you can sail
+  for (let i = 0; i + 1 < M.at.length && i + 1 < worlds.length; i++) {
+    const [ax, ay] = M.at[i], [bx, by] = M.at[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 7);
+    const done = nodes[i + 1]?.open;
+    for (let k = 2; k < n - 1; k++) { const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n; R(ctx, x - 1, y - 1, 4, 4, '#24140c'); R(ctx, x - 1, y - 1, 3, 3, done ? '#f2c14e' : '#7a7088'); }
+  }
+  worlds.forEach((w, i) => {
+    const [x, y] = M.at[i], n = nodes[i];
+    ctx.drawImage(islandArt(w, !n.open), x - 40, y - 52, 80, 80);
+    // the number on a round brass badge (grey when locked)
+    const bx = x - 7, by = y + 26;
+    R(ctx, bx - 1, by, 16, 12, '#24140c'); R(ctx, bx, by - 1, 14, 14, '#24140c');
+    R(ctx, bx, by + 1, 14, 10, n.open ? '#e8b440' : '#6a6070'); R(ctx, bx + 1, by, 12, 12, n.open ? '#e8b440' : '#6a6070'); R(ctx, bx + 1, by, 12, 2, n.open ? '#ffe08a' : '#8a8090');
+    pixelText(ctx, String(i + 1), x, by + 3, { s: 1, col: n.open ? '#24140c' : '#d8d0e0', align: 'center' });
+    if (!n.open) padlock(ctx, x + 12, y - 6);
+    else {
+      // a boss still to beat: a small red pennant; beaten: a gold crown; the stars you have
+      if (n.boss) {
+        const fx = x + 18, fy = y - 30;
+        R(ctx, fx, fy, 1, 16, '#4a2a16');
+        if (n.bossDone) { R(ctx, fx - 4, fy - 4, 9, 4, '#f2c14e'); R(ctx, fx - 4, fy - 6, 1, 2, '#f2c14e'); R(ctx, fx, fy - 6, 1, 2, '#f2c14e'); R(ctx, fx + 4, fy - 6, 1, 2, '#f2c14e'); }
+        else { R(ctx, fx + 1, fy, 8, 2, '#d8483a'); R(ctx, fx + 1, fy + 2, 6, 2, '#d8483a'); R(ctx, fx + 1, fy + 4, 3, 1, '#d8483a'); }
+      }
+      for (let s = 0; s < n.max; s++) { const sx = x - (n.max * 7) / 2 + s * 7 + 1, sy = y + 41; const col = s < n.stars ? '#f2c14e' : '#3a3048'; R(ctx, sx + 1, sy - 1, 3, 6, '#24140c'); R(ctx, sx - 1, sy + 1, 7, 2, '#24140c'); R(ctx, sx + 2, sy, 1, 4, col); R(ctx, sx, sy + 1, 5, 2, col); }
+    }
+  });
+  mapBase = c; mapBaseKey = key;
+  return c;
+}
 /**
- * Paints the whole map. nodes: [{ open, done, stars, boss, bossDone }], sel: selected index, ship: [x, y] (map px),
- * wide: which layout. Returns nothing; the caller lays buttons over the node spots.
+ * Paints the map. nodes: [{ open, stars, max, boss, bossDone, next }], sel: the chosen world, ship: [x, y] (map px),
+ * wide: which layout. The still parts come from a picture made once; only the waves, the twinkle, the ring round the
+ * chosen world and the ship are drawn each time.
  */
 export function paintMap(ctx, worlds, nodes, { wide, t = 0, ship = null, sel = -1, still = false }) {
   const M = wide ? MAP.wide : MAP.tall, W = M.w, H = M.h, hz = M.hz;
   ctx.imageSmoothingEnabled = false;
-  // space above, sea below, a sunset glow at the horizon
-  const sky = ['#0b0a24', '#141238', '#201a4a', '#3a2458', '#6a3a62', '#b8606a', '#f0a070'];
-  const bh = hz / sky.length;
-  sky.forEach((c, i) => { R(ctx, 0, i * bh, W, bh + 1, c); if (i) for (let xx = i % 2; xx < W; xx += 2) R(ctx, xx, i * bh, 1, 1, sky[i - 1]); });
-  for (let k = 0; k < 140; k++) { const x = hash(k + 1) * W, y = hash(k + 2) * hz * 0.85; R(ctx, x, y, 1, 1, (Math.sin(t / 700 + k) > 0.6 && !still) ? '#ffffff' : 'rgba(255,255,255,0.5)'); }
-  disc(ctx, W * 0.78, hz * 0.3, 14, '#5a5ac8'); disc(ctx, W * 0.78 - 4, hz * 0.3 - 4, 10, '#7a7ae0');
-  const sea = ['#2f7cb2', '#2a72a6', '#246698', '#1f5c8c', '#1c5684'];
-  const sh = (H - hz) / sea.length;
-  sea.forEach((c, i) => R(ctx, 0, hz + i * sh, W, sh + 1, c));
-  R(ctx, 0, hz, W, 2, '#ffd8a0');
-  for (let row = 0; row < 18; row++) { const y = hz + 6 + row * ((H - hz) / 18), off = still ? 0 : Math.floor(t / (300 + row * 40)) % 12; for (let x = (row * 5 + off) % 18; x < W; x += 18) R(ctx, x, y, 3, 1, 'rgba(224,246,255,0.45)'); }
-  // the route: dots between the worlds, gold where you have sailed
-  for (let i = 0; i + 1 < M.at.length && i + 1 < worlds.length; i++) {
-    const [ax, ay] = M.at[i], [bx, by] = M.at[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 6);
-    const done = nodes[i + 1]?.open;
-    for (let k = 1; k < n; k++) { const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n; R(ctx, x - 1, y - 1, 3, 3, '#24140c'); R(ctx, x - 1, y - 1, 2, 2, done ? '#f2c14e' : '#8a8090'); }
+  ctx.drawImage(paintMapBase(worlds, nodes, M), 0, 0);
+  if (!still) {
+    for (let k = 0; k < 14; k++) if (Math.sin(t / 700 + k * 1.7) > 0.7) { const x = hash(k + 300) * W, y = hash(k + 301) * hz * 0.8; R(ctx, x - 1, y, 3, 1, '#ffffff'); R(ctx, x, y - 1, 1, 3, '#ffffff'); }
   }
-  worlds.forEach((w, i) => {
-    const [x, y] = M.at[i], n = nodes[i];
-    if (i === sel) { const r = 17 + (still ? 0 : Math.floor(t / 300) % 2); R(ctx, x - r, y + 10, r * 2, 2, '#f2c14e'); R(ctx, x - r, y - 22, 2, 32, 'rgba(242,193,78,0.6)'); R(ctx, x + r - 2, y - 22, 2, 32, 'rgba(242,193,78,0.6)'); }
-    mapIcon(ctx, x, y, w, !n.open);
-    // number plate, lock, boss and stars
-    R(ctx, x - 7, y + 13, 14, 9, '#24140c'); R(ctx, x - 6, y + 14, 12, 7, n.open ? '#c89a3c' : '#6a6070');
-    pixelText(ctx, String(i + 1), x, y + 15, { s: 1, col: n.open ? '#24140c' : '#c8c0d0', align: 'center' });
-    if (!n.open) { R(ctx, x - 4, y - 6, 8, 7, '#24140c'); R(ctx, x - 3, y - 5, 6, 5, '#f2c14e'); R(ctx, x - 3, y - 9, 6, 1, '#24140c'); R(ctx, x - 3, y - 9, 1, 4, '#24140c'); R(ctx, x + 2, y - 9, 1, 4, '#24140c'); R(ctx, x - 1, y - 4, 2, 2, '#24140c'); }
-    if (n.boss) { const bx = x + 10, by = y - 18; R(ctx, bx - 1, by - 1, 9, 7, '#24140c'); R(ctx, bx, by, 7, 5, n.bossDone ? '#f2c14e' : '#d8483a'); R(ctx, bx, by - 2, 1, 2, n.bossDone ? '#f2c14e' : '#d8483a'); R(ctx, bx + 3, by - 2, 1, 2, n.bossDone ? '#f2c14e' : '#d8483a'); R(ctx, bx + 6, by - 2, 1, 2, n.bossDone ? '#f2c14e' : '#d8483a'); }
-    for (let s = 0; s < n.max; s++) { const sx = x - (n.max * 6) / 2 + s * 6 + 1, sy = y + 24; const c = s < n.stars ? '#f2c14e' : '#4a4058'; R(ctx, sx + 1, sy, 2, 4, c); R(ctx, sx, sy + 1, 4, 2, c); }
-  });
+  for (let row = 0; row < 16; row++) { const y = hz + 8 + row * ((H - hz) / 16), off = still ? 0 : Math.floor(t / (300 + row * 40)) % 16; for (let x = (row * 5 + off) % 24; x < W; x += 24) R(ctx, x, y, 4, 1, 'rgba(224,246,255,0.4)'); }
+  if (sel >= 0) {
+    // the chosen world: a gold ring of corner marks that breathes
+    const [x, y] = M.at[sel], r = 34 + (still ? 0 : Math.floor(t / 300) % 2 * 2);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const cx = x + sx * r, cy = y - 12 + sy * r; R(ctx, sx < 0 ? cx : cx - 8, cy - 1, 9, 3, '#f2c14e'); R(ctx, cx - 1, sy < 0 ? cy : cy - 8, 3, 9, '#f2c14e'); }
+  }
   if (ship) {
+    // you are here: a ship (a rocket above the horizon) with a YOU tag
     const [x, y] = ship, bob = still ? 0 : Math.round(Math.sin(t / 300));
     const space = y < hz;
-    R(ctx, x - 7, y - 4 + bob, 14, 4, space ? '#c8ccd8' : '#7a4a28'); R(ctx, x - 5, y + bob, 10, 2, space ? '#8a8ea8' : '#5a3018');
-    R(ctx, x - 1, y - 14 + bob, 1, 10, '#4a2a16'); R(ctx, x, y - 13 + bob, 6, 6, '#f4ecd8'); R(ctx, x, y - 15 + bob, 4, 2, '#d8483a');
-    if (space) R(ctx, x - 9 - (Math.floor(t / 100) % 2), y - 3 + bob, 2, 2, '#ffb03f');
+    const S = (dx, dy, w, hh, col) => R(ctx, x + dx * 2, y + dy * 2 + bob, w * 2, hh * 2, col);
+    S(-7, -2, 14, 4, space ? '#c8ccd8' : '#7a4a28'); S(-5, 2, 10, 2, space ? '#8a8ea8' : '#5a3018'); S(-7, -2, 14, 1, space ? '#e8ecf8' : '#a86a3a');
+    S(-1, -13, 1, 11, '#4a2a16'); S(0, -12, 6, 6, '#f4ecd8'); S(0, -7, 5, 1, '#d8ccb0'); S(0, -15, 4, 2, '#d8483a');
+    if (space) S(-9 - (Math.floor(t / 100) % 2), -1, 2, 2, '#ffb03f');
+    else S(8 + (Math.floor(t / 300) % 2), 2, 2, 1, '#ffffff');
+    const tx = x - 11, ty = y - 44 + bob;
+    R(ctx, tx - 1, ty - 1, 24, 11, '#24140c'); R(ctx, tx, ty, 22, 9, '#4fd8c0'); R(ctx, x - 1, ty + 9, 3, 3, '#24140c');
+    pixelText(ctx, 'YOU', x + 1, ty + 1, { s: 1, col: '#062a24', align: 'center' });
   }
 }

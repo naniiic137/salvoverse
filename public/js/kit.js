@@ -71,6 +71,24 @@ function plateSkin(base, lit, dark) {
   for (const X of [2, 13]) { R(x, X, 5, 1, 1, PAL.ink); R(x, X, 4, 1, 1, lit); }
   return c;
 }
+/** A ribbon with swallowtail ends (24×16, 7 px end slices, 5 px top/bottom, filled): the turn ribbon. */
+function ribbonSkin(base, lit, dark) {
+  const [c, x] = canvas(24, 16);
+  const inside = (i, j) => {
+    if (i < 0 || j < 0 || i >= 24 || j >= 16) return false;
+    const e = Math.min(i, 23 - i);
+    return !(e < 4 && Math.abs(j - 7.5) < (4 - e) * 0.95);
+  };
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 24; i++) {
+    if (!inside(i, j)) continue;
+    const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1);
+    const e = Math.min(i, 23 - i);
+    let col = j <= 3 ? lit : j >= 12 ? dark : base;
+    if (e === 5 || e === 6) col = dark; // the fold where the tail tucks behind
+    R(x, i, j, 1, 1, edge ? PAL.ink : col);
+  }
+  return c;
+}
 /** A tab (top rounded, open bottom). */
 function tabSkin(base, lit, dark) {
   const [c, x] = canvas(12, 12);
@@ -106,6 +124,9 @@ export function installSkins(root = document.documentElement) {
   set('--sk-plate', plateSkin('#c89a3c', '#f2d27a', '#7a5a1c'));
   set('--sk-plate-red', plateSkin('#b8382c', '#ff7a5a', '#5a140e'));
   set('--sk-plate-teal', plateSkin('#2f9a88', '#8fe8d4', '#14504a'));
+  set('--sk-rib-gold', ribbonSkin('#e8b440', '#ffe08a', '#a8731a'));
+  set('--sk-rib-teal', ribbonSkin('#2f9a88', '#8fe8d4', '#14504a'));
+  set('--sk-rib-red', ribbonSkin('#b8382c', '#ff7a5a', '#5a140e'));
   set('--sk-tab', tabSkin('#6b3f22', '#8f5a32', '#4a2a16'));
   set('--sk-tab-on', tabSkin('#f2c14e', '#fff0a8', '#a8731a'));
   set('--sk-scan', scanTile());
@@ -132,6 +153,8 @@ const GLYPHS = {
   '&': '01100 10010 10100 01000 10101 10010 01101', '+': '00000 00100 00100 11111 00100 00100 00000', ' ': '00000 00000 00000 00000 00000 00000 00000',
 };
 const FONT = Object.fromEntries(Object.entries(GLYPHS).map(([k, v]) => [k, v.split(' ').map((r) => [...r].map((b) => b === '1'))]));
+/** Can the bitmap font draw every letter of this text? (Anything else would show as a '?'.) */
+export const canDraw = (s) => [...String(s).toUpperCase()].every((ch) => ch in FONT);
 /** Width in font pixels of a text at 1×. */
 export const textWidth = (s) => Math.max(0, String(s).length * 6 - 1);
 /**
@@ -219,6 +242,20 @@ const ICONS = {
   help: ['..kkkkk...', '.kyyyyyk..', 'kyykkkyyk.', '.kk..kyyk.', '....kyyk..', '...kyyk...', '...kyyk...', '....kk....', '...kyyk...', '....kk....'],
   turn: ['..........', 'bbbb......', 'b..b......', 'b..bbbbbb.', 'bbbb....b.', '........b.', '.....bbbbbb', '......bbb.', '.......b..', '..........'],
 };
+// arrows and pointers, drawn (the pixel fonts have no arrow characters: ← ↑ ▶ ▼ showed as empty boxes)
+{
+  const rot = (rows) => rows.map((_, r) => rows.map((row) => row[r]).reverse().join('')); // a quarter turn clockwise
+  const up = ['....kk....', '...kkkk...', '..kkkkkk..', '.kkkkkkkk.', '....kk....', '....kk....', '....kk....', '....kk....', '....kk....', '..........'];
+  ICONS.up = up; ICONS.right = rot(up); ICONS.down = rot(ICONS.right); ICONS.left = rot(ICONS.down);
+  const tri = ['..........', '.kk.......', '.kyk......', '.kyyk.....', '.kyyyk....', '.kyyyk....', '.kyyk.....', '.kyk......', '.kk.......', '..........'];
+  ICONS.trir = tri; ICONS.trid = rot(tri); ICONS.tril = rot(ICONS.trid); ICONS.triu = rot(ICONS.tril);
+  ICONS.dpad = ['...kkkk...', '...kwwk...', '...kwwk...', 'kkkkwwkkkk', 'kwwwwwwwwk', 'kwwwwwwwwk', 'kkkkwwkkkk', '...kwwk...', '...kwwk...', '...kkkk...'];
+  ICONS.key = ['..........', '.yyy......', 'y...y.....', 'y...yyyyyy', 'y...y..y.y', '.yyy...y..', '..........', '..........', '..........', '..........'];
+  ICONS.unlock = ['...kkkk...', '..k....k..', '..k.......', '.yyyyyyyy.', '.yyyyyyyy.', '.yyykkyyy.', '.yyykkyyy.', '.yyyyyyyy.', '.nnnnnnnn.', '..........'];
+  ICONS.timer = ['...kkkk...', '..kwwwwk..', '.kwwkwwwk.', 'kwwwkwwwwk', 'kwwwkwwwwk', 'kwwwkkkwwk', 'kwwwwwwwwk', '.kwwwwwwk.', '..kwwwwk..', '...kkkk...'];
+  ICONS.grid = ['kkkkkkkkkk', 'kbbkbbkbbk', 'kbbkbbkbbk', 'kkkkkkkkkk', 'kbbkrrkbbk', 'kbbkrrkbbk', 'kkkkkkkkkk', 'kbbkbbkbbk', 'kbbkbbkbbk', 'kkkkkkkkkk'];
+  ICONS.edit = ['.......kk.', '......kyyk', '.....kyyk.', '....kyyk..', '...kyyk...', '..kyyk....', '.knyk.....', '.knnk.....', 'kkkk......', '..........'];
+}
 export const ICON_NAMES = Object.keys(ICONS);
 /** An icon drawn at s pixels a dot, as a canvas. */
 export function iconCanvas(name, s = 3) {
@@ -250,6 +287,9 @@ export function diagramCanvas(pw, cell = 8) {
   c.setAttribute('aria-hidden', 'true');
   const draw = (t) => {
     const fi = t ? Math.floor(t / 700) % d.frames.length : d.frames.length - 1;
+    // a new picture only when the step changes (it changes every 0.7 s, not every frame)
+    if (c._fi === fi) return;
+    c._fi = fi;
     x.clearRect(0, 0, c.width, c.height);
     R(x, 0, 0, c.width, c.height, '#1a3a52');
     for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) R(x, 1 + i * cs, 1 + j * cs, cs - 1, cs - 1, (i + j) % 2 ? '#2a6a8a' : '#256282');
@@ -314,14 +354,22 @@ export { CHARGE_RULE, chargeInfo };
 // ---------------------------------------------------------------- key caps and the controls bar
 /** Is a controller plugged in right now? */
 export const padOn = () => { try { return [...(navigator.getGamepads?.() || [])].some((p) => p && p.connected); } catch { return false; } };
-const PAD_NAME = { Enter: 'A', Escape: 'B', p: 'X', r: 'Y', Tab: 'LB/RB', Arrows: '✚' };
+const PAD_NAME = { Enter: 'A', Escape: 'B', p: 'X', r: 'Y', Tab: 'LB/RB', Arrows: 'dpad', Up: 'dpad', Down: 'dpad', Left: 'dpad', Right: 'dpad' };
+const ARROW_KEYS = { Up: ['up'], Down: ['down'], Left: ['left'], Right: ['right'], Arrows: ['left', 'up', 'down', 'right'] };
+/** A key cap: a word (Enter, Esc, R), or drawn arrows (Up, Down, Left, Right, Arrows), or the controller's d-pad. */
+export function keyCap(k, cls = '') {
+  if (k === 'dpad') return h(`kbd.cap.pad.dp${cls}`, { 'aria-label': 'd-pad' }, icon('dpad'));
+  if (ARROW_KEYS[k]) return h(`kbd.cap.arr${cls}`, { 'aria-label': k }, ...ARROW_KEYS[k].map((a) => icon(a)));
+  return h(`kbd.cap${cls}`, { text: k });
+}
 /** A row of controls: items [[keys[], label, pad?], ...]. Shows key caps, controller buttons when a pad is on, and touch words on phones. */
 export function controlsBar(items, { touch = [] } = {}) {
   const bar = h('div.ctlbar', { 'aria-hidden': 'true' });
   const paint = () => {
     const pad = padOn(), phone = matchMedia?.('(pointer: coarse)').matches && innerWidth < 760;
+    const padCap = (keys, padKey) => { const n = padKey || PAD_NAME[keys[0]] || keys[0]; return n === 'dpad' ? keyCap('dpad') : h(`kbd.cap.pad${n.length === 1 ? `.p${n.toLowerCase()}` : ''}`, { text: n }); };
     const list = phone && touch.length ? touch.map(([w, l]) => h('span.ci', {}, h('kbd.cap.touch', { text: w }), h('span', { text: l })))
-      : items.map(([keys, label, padKey]) => h('span.ci', {}, ...(pad ? [h(`kbd.cap.pad${padKey && padKey.length === 1 ? `.p${padKey.toLowerCase()}` : ''}`, { text: padKey || PAD_NAME[keys[0]] || keys[0] })] : keys.map((k) => h('kbd.cap', { text: k === 'Arrows' ? '←↑↓→' : k }))), h('span', { text: label })));
+      : items.map(([keys, label, padKey]) => h('span.ci', {}, ...(pad ? [padCap(keys, padKey)] : keys.map((k) => keyCap(k))), h('span', { text: label })));
     bar.replaceChildren(...list);
   };
   paint();
@@ -341,7 +389,7 @@ export function speak({ portrait = null, name = '', lines = [], cps = 45, onKey 
   return new Promise((done) => {
     let li = 0, shown = 0, timer = null, full = false;
     const text = h('p.say');
-    const arrow = h('span.more', { text: '▼' });
+    const arrow = h('span.more', {}, icon('trid'));
     const skipBtn = skip ? h('button.btn.ghost.tiny', { type: 'button', text: 'Skip', on: { click: (e) => { e.stopPropagation(); finish(); } } }) : null;
     const box = h(`div.talk${cls ? `.${cls}` : ''}`, { role: 'dialog', 'aria-live': 'polite', 'aria-label': `${name} says` },
       portrait ? h('div.face', {}, portrait) : null,

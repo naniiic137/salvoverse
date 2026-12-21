@@ -38,11 +38,12 @@ const PARITY = 0.95;
 // ---------- geometry (cached per world) ----------
 const GEO = new Map();
 function geoOf(worldId) {
-  let G = GEO.get(worldId);
+  // keyed by the layout too: the practice world is rebuilt under one id whenever its hazards change
+  const w = worldById(worldId), key = `${worldId}|${w.grid.join('')}|${w.wrap ? 1 : 0}`;
+  let G = GEO.get(key);
   if (G) return G;
-  const g = makeGrid(worldById(worldId));
-  G = buildGeo(g);
-  GEO.set(worldId, G);
+  G = buildGeo(makeGrid(w));
+  GEO.set(key, G);
   return G;
 }
 function buildGeo(g) {

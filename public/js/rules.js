@@ -7,17 +7,28 @@
 // only ever see viewFor(match, seat), which leaves hidden things out.
 
 import { shipById } from './data/ships.js';
-import { worldById, factionFleet } from './data/worlds.js';
+import { worldById, factionFleet, WORLD_BY_ID, GRID_SIZES } from './data/worlds.js';
 import { captainById } from './data/captains.js';
-import { powerById, patternCells } from './data/powers.js';
+import { powerById, patternCells, POWERS } from './data/powers.js';
 
 /** What a cell of your board (your knowledge of the enemy's waters) can be. */
 export const K = Object.freeze({ UNKNOWN: 0, MISS: 1, HIT: 2, SUNK: 3, SEEN_EMPTY: 4, SEEN_SHIP: 5, DEFLECT: 6, DECOY: 7, DENT: 8, HEALED: 9, FADED: 10 });
 /** Cells you may still fire at. */
 export const canFireAt = (k) => k === K.UNKNOWN || k === K.SEEN_EMPTY || k === K.SEEN_SHIP || k === K.DEFLECT || k === K.DENT || k === K.HEALED;
 
-export const DEFAULT_RULES = Object.freeze({ shots: 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true });
+export const DEFAULT_RULES = Object.freeze({ shots: 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true, timer: 0,
+  size: 'world', scene: 'world', ships: 'all', maxSize: 0, odd: true, currents: true, wells: true, fog: true, pow0: 'own', pow1: 'own' });
+/** Online turn timer choices (seconds for each shot; 0 = no timer). */
+export const TIMER_CHOICES = [0, 30, 60, 90];
 const SHOT_CHOICES = [1, 2, 3, 'fleet'];
+/** Full control over a match: grid size, how many ships and how big, and each side's power. */
+export const SIZE_CHOICES = ['world', ...GRID_SIZES];
+export const SHIP_COUNTS = ['all', 2, 3, 4, 5, 6, 8];
+export const MAX_SIZES = [0, 2, 3, 4, 5, 6];
+/** The captain powers a side may be given (bosses' own are not on the list). */
+export const PICKABLE_POWERS = Object.values(POWERS).filter((p) => !p.boss).map((p) => p.id);
+const okPow = (v) => v === 'own' || v === 'random' || PICKABLE_POWERS.includes(v);
+const bool = (v, d) => (typeof v === 'boolean' ? v : d);
 
 /** Rule settings, cleaned: anything unknown falls back to the default. */
 export function cleanRules(r = {}) {
@@ -31,7 +42,44 @@ export function cleanRules(r = {}) {
     hazards: typeof r.hazards === 'boolean' ? r.hazards : d.hazards,
     first: r.first === 1 || r.first === 'random' ? r.first : 0,
     phases: typeof r.phases === 'boolean' ? r.phases : d.phases,
+    timer: TIMER_CHOICES.includes(r.timer) ? r.timer : d.timer,
+    size: SIZE_CHOICES.includes(r.size) ? r.size : d.size,
+    scene: r.scene === 'world' || (typeof r.scene === 'string' && !!WORLD_BY_ID[r.scene] && !WORLD_BY_ID[r.scene].base) ? r.scene : d.scene,
+    ships: SHIP_COUNTS.includes(r.ships) ? r.ships : d.ships,
+    maxSize: MAX_SIZES.includes(r.maxSize) ? r.maxSize : d.maxSize,
+    odd: bool(r.odd, d.odd), currents: bool(r.currents, d.currents), wells: bool(r.wells, d.wells), fog: bool(r.fog, d.fog),
+    pow0: okPow(r.pow0) ? r.pow0 : d.pow0, pow1: okPow(r.pow1) ? r.pow1 : d.pow1,
   };
+}
+
+/** A straight line of cells (no L, T, ring or creature shape)? */
+const straight = (ship) => ship.cells.every(([x]) => x === ship.cells[0][0]) || ship.cells.every(([, y]) => y === ship.cells[0][1]);
+/** The most cells a fleet may cover: 35% of the open water (the room server checks the same). */
+export const fleetRoom = (g) => Math.floor(openCount(g) * 0.35);
+/**
+ * A fleet cut to the match's rules: no odd shapes (rules.odd off), no ship bigger than rules.maxSize,
+ * at most rules.ships ships; then the biggest go until it fits grid g (fleetRoom) and can be laid out.
+ * Never empty while one ship of the list fits: the smallest straight ship stays as a last resort.
+ * → the ship ids (empty only when nothing can fit).
+ */
+export function shapeFleet(fleet, rules, g) {
+  const r = cleanRules(rules);
+  const ok = (id) => { const s = shipById(id); return !!s && (r.odd || straight(s)) && (!r.maxSize || s.cells.length <= r.maxSize); };
+  let out = fleet.filter(ok);
+  if (!out.length) {
+    // nothing passed: the smallest ship of the list (straight if odd shapes are off), so there is still a match
+    const pool = fleet.map(shipById).filter((s) => s && (r.odd || straight(s))).sort((a, b) => a.cells.length - b.cells.length);
+    out = pool.length ? [pool[0].id] : [];
+  }
+  if (r.ships !== 'all') out = out.slice(0, r.ships);
+  const size = (ids) => ids.reduce((a, id) => a + shipById(id).cells.length, 0);
+  const lays = (ids) => !!autoPlace(g, ids, makeRng(7), { touch: r.touch, tries: 120 });
+  while (out.length > 1 && (size(out) > fleetRoom(g) || !lays(out))) {
+    let big = 0;
+    out.forEach((id, i) => { if (shipById(id).cells.length > shipById(out[big]).cells.length) big = i; });
+    out.splice(big, 1);
+  }
+  return out.length && lays(out) ? out : [];
 }
 
 // ---------- random numbers (a seed + a counter: the same seed plays the same game) ----------
@@ -210,6 +258,12 @@ export function createMatch(o) {
     v: 1, world: world.id, w: g.w, h: g.h, rules, rng: (o.seed >>> 0) || 1, turn: 0, shotsLeft: 0, turnNo: 0,
     over: false, winner: -1, players, boss: null,
   };
+  // the rules may give a side another captain's power, or a random one (an explicit o.powers wins)
+  for (const s of [0, 1]) {
+    const pick = rules[`pow${s}`];
+    if (o.powers?.[s] != null || pick === 'own') continue;
+    players[s].power = pick === 'random' ? PICKABLE_POWERS[Math.floor(rnd(m) * PICKABLE_POWERS.length)] : pick;
+  }
   if (o.boss) {
     m.boss = { seat: 1, id: o.boss.id, tier: o.boss.tier, phase: 1, turns: 0, regen: o.boss.regen, spawn: o.boss.spawn, spawnEvery: o.boss.spawnEvery,
       spawned: 0, move: o.boss.move, moved: false, power: o.boss.power, every: o.boss.every, next: o.boss.every, warn: o.boss.warn, pending: null,
@@ -241,6 +295,15 @@ const shipAt = (p, x, y) => {
 const decoyAt = (p, x, y) => (p.decoy && !p.decoy.popped ? p.decoy.cells.findIndex(([a, b]) => a === x && b === y) : -1);
 const mineAt = (p, x, y) => p.mines.findIndex(([a, b]) => a === x && b === y);
 
+/** A trap sprang on seat's shot (a mine, or a decoy sunk): the trap's owner now sees one unknown, unhit part of seat's fleet (ev.snag). */
+function snag(m, seat, ev) {
+  const g = gridOf(m), me = m.players[seat], foe = m.players[1 - seat], spots = [];
+  me.ships.forEach((s) => { if (s.sunk) return; s.cells.forEach(([a, b], c) => { const j = idx(g, a, b); if (s.hp[c] > 0 && (foe.board[j] === K.UNKNOWN || foe.board[j] === K.SEEN_EMPTY)) spots.push([a, b]); }); });
+  if (!spots.length) return;
+  const [a, b] = spots[Math.floor(rnd(m) * spots.length)];
+  foe.board[idx(g, a, b)] = K.SEEN_SHIP; ev.snag = [a, b];
+}
+
 /** Hits one cell of seat's enemy. warp: goes through cloaks and armour. → an event. */
 function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   const g = gridOf(m), me = m.players[seat], foe = m.players[1 - seat], i = idx(g, x, y);
@@ -267,10 +330,13 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   }
   const d = decoyAt(foe, x, y);
   if (d >= 0 && foe.decoy.hp[d] > 0) {
-    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit';
+    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit'; 
     if (foe.decoy.hp.every((h) => h <= 0)) {
       foe.decoy.popped = true; ev.res = 'pop'; ev.cells = foe.decoy.cells.map((c) => [...c]);
       for (const [a, b] of foe.decoy.cells) { me.board[idx(g, a, b)] = K.DECOY; foe.incoming[idx(g, a, b)] = K.DECOY; }
+      // sinking a fake springs it: the shooter's turn ends and their next one is lost
+      me.skip = 1; m.shotsLeft = 0; ev.skip = true;
+      snag(m, seat, ev);
     }
     return ev;
   }
@@ -278,6 +344,8 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   if (mi >= 0) {
     foe.mines.splice(mi, 1); me.board[i] = K.MISS; foe.incoming[i] = K.MISS; ev.res = 'mine';
     m.shotsLeft = 0;
+    // the mine also gives the shooter away (so it hurts at one shot a turn too, where ending the turn alone costs nothing)
+    snag(m, seat, ev);
     return ev;
   }
   if (me.board[i] !== K.SUNK && me.board[i] !== K.DECOY && me.board[i] !== K.HIT) { me.board[i] = K.MISS; me.missAt[i] = me.turns; }
@@ -297,7 +365,9 @@ export function bend(m, x, y) {
   if (!m.rules.hazards) return [x, y];
   const g = gridOf(m), ch = charAt(g, x, y);
   const step = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] }[ch];
-  if (step) { const q = norm(g, x + step[0], y + step[1]); return q && isOpen(g, q[0], q[1]) ? q : [x, y]; }
+  // each hazard can be switched off on its own (rules.currents / rules.wells; missing = on, for older matches)
+  if (step) { if (m.rules.currents === false) return [x, y]; const q = norm(g, x + step[0], y + step[1]); return q && isOpen(g, q[0], q[1]) ? q : [x, y]; }
+  if (m.rules.wells === false) return [x, y];
   for (let wy = 0; wy < g.h; wy++) for (let wx = 0; wx < g.w; wx++) {
     if (g.ch[idx(g, wx, wy)] !== 'O') continue;
     if (Math.max(Math.abs(wx - x), Math.abs(wy - y)) === 2) {
@@ -334,6 +404,7 @@ export function canPower(m, seat) {
   const p = m.players[seat], pw = powerById(p.power);
   if (!pw || !m.rules.powers || m.over || m.turn !== seat || m.shotsLeft <= 0 || p.used || p.cool > 0 || p.charge < powerNeed(m.rules, pw)) return false;
   if (pw.mech === 'decoy' && p.decoy && !p.decoy.popped) return false;
+  if (pw.mech === 'mines' && p.mines.length >= pw.n) return false;
   if (pw.mech === 'repair' && !p.ships.some((s) => !s.sunk && s.hp.some((h, c) => h < s.max[c]))) return false;
   return true;
 }
@@ -471,9 +542,11 @@ function runPower(m, seat, pw, q, r, events) {
       break;
     }
     case 'repair': {
-      let best = null, most = 0;
-      me.ships.forEach((s) => { if (s.sunk) return; const d = s.max.reduce((a, v, c) => a + v - Math.max(0, s.hp[c]), 0); if (d > most) { most = d; best = s; } });
-      if (best) {
+      // one hole, plus one for every two more shots the enemy gets a turn (so it keeps up at several shots a turn)
+      for (let t = 0; t < Math.max(1, Math.ceil(shotsFor(m, 1 - seat) / 2)); t++) {
+        let best = null, most = 0;
+        me.ships.forEach((s) => { if (s.sunk) return; const d = s.max.reduce((a, v, c) => a + v - Math.max(0, s.hp[c]), 0); if (d > most) { most = d; best = s; } });
+        if (!best) break;
         const c = best.order.length ? best.order.pop() : best.hp.findIndex((h, j) => h < best.max[j]);
         best.hp[c] = best.max[c];
         const [x, y] = best.cells[c], i = idx(g, x, y);
@@ -494,7 +567,8 @@ function runPower(m, seat, pw, q, r, events) {
     }
     case 'mines': {
       const placed = [];
-      for (let t = 0; t < pw.n; t++) {
+      // tops the field up to n mines (they do not pile up turn after turn)
+      for (let t = me.mines.length; t < pw.n; t++) {
         const spot = freeSpots(m, seat, null);
         if (spot) { me.mines.push(spot[0]); placed.push(spot[0]); }
       }
@@ -531,6 +605,8 @@ function endTurn(m, events) {
   if (m.boss && m.boss.seat === m.turn) bossUpkeep(m, events);
   if (m.over) m.shotsLeft = 0;
   else m.shotsLeft = shotsFor(m, m.turn);
+  // a sprung decoy costs the shooter their next turn: it passes at once
+  if (!m.over && next.skip) { next.skip = 0; events.push({ k: 'skip', by: m.turn }); endTurn(m, events); }
 }
 
 // ---------- bosses ----------
@@ -656,7 +732,7 @@ export function viewFor(m, seat) {
   const pw = powerById(me.power), fpw = powerById(foe.power);
   // fog: misses older than two of your turns fade from your chart (you still can't fire there again)
   const board = [...me.board];
-  if (gridOf(m).fog && m.rules.hazards) for (const key of Object.keys(me.missAt)) if (board[key] === K.MISS && me.turns - me.missAt[key] >= 2) board[key] = K.FADED;
+  if (gridOf(m).fog && m.rules.hazards && m.rules.fog !== false) for (const key of Object.keys(me.missAt)) if (board[key] === K.MISS && me.turns - me.missAt[key] >= 2) board[key] = K.FADED;
   return {
     seat, world: m.world, w: m.w, h: m.h, rules: { ...m.rules }, turn: m.turn, shotsLeft: m.turn === seat ? m.shotsLeft : 0,
     turnNo: m.turnNo, over: m.over, winner: m.winner, mine: m.turn === seat && !m.over,

@@ -22,16 +22,16 @@ const P = (id, name, mech, o) => ({ id, name, mech, pattern: 'single', n: 0, rot
 export const POWERS = Object.fromEntries([
   // Brinewake
   P('fishfinder', 'Fishfinder', 'reveal', { pattern: 'sq3', cost: 11, desc: 'Look at a 3×3 patch of water: see every ship part in it.' }),
-  P('lobsterpots', 'Lobster Pots', 'mines', { n: 3, cost: 1, desc: 'Hide 3 pots in your waters. A shot on one ends the enemy\'s turn.' }),
+  P('lobsterpots', 'Lobster Pots', 'mines', { n: 3, cost: 1, desc: 'Hide up to 3 pots in your waters (free: you still fire). A shot on one ends the enemy\'s turn and shows you one of their ship parts.' }),
   // Kelpmarrow
-  P('inkcloud', 'Ink Cloud', 'veil', { cost: 2, cool: 1, desc: 'Hide your biggest ship in ink for 2 enemy turns: shots bounce off it.' }),
+  P('inkcloud', 'Ink Cloud', 'veil', { cost: 2, cool: 3, desc: 'Hide your biggest ship in ink for 2 enemy turns: shots bounce off it.' }),
   P('pearlburst', 'Pearl Burst', 'fire', { pattern: 'plus', cost: 10, desc: 'Fire at a plus of 5 cells.' }),
   // Gullspire
   P('grapeshot', 'Grapeshot Flare', 'fire', { pattern: 'x', cost: 11, desc: 'Fire at an X of 5 cells.' }),
   P('broadside2', 'Double Broadside', 'double', { n: 2, cost: 4, desc: 'Two more shots this turn.' }),
   // Frostmere
   P('frostline', 'Frost Line', 'fire', { pattern: 'rowalt', rot: true, cost: 9, cool: 2, desc: 'Fire at every other cell of a row, starting from the cell you pick. Turn: a column.' }),
-  P('icepatch', 'Ice Patch', 'repair', { cost: 2, desc: 'Freeze shut the newest hole in your most damaged ship.' }),
+  P('icepatch', 'Ice Patch', 'repair', { cost: 2, desc: 'Freeze shut the newest hole in your most damaged ship (more holes when the enemy fires several shots a turn).' }),
   // Tidewrack
   P('railtorpedo', 'Rail Torpedo', 'torpedo', { rot: true, cost: 10, desc: 'A torpedo runs along the row from the left edge and hits the first thing in its way. Turn: down a column.' }),
   P('depthcharge', 'Depth Charge', 'fire', { pattern: 'sq2', cost: 9, desc: 'Fire at a 2×2 block.' }),
@@ -39,7 +39,7 @@ export const POWERS = Object.fromEntries([
   P('eruption', 'Eruption Splash', 'fire', { pattern: 'plus', cost: 10, desc: 'Lava bursts up in a plus of 5 cells.' }),
   P('ashrain', 'Ash Rain', 'random', { n: 4, cost: 8, desc: 'Ash falls on 4 cells you have not tried yet.' }),
   // Glasswater
-  P('miragehull', 'Mirage Hull', 'decoy', { cost: 5, cool: 2, desc: 'A fake ship (2 cells) appears in your waters to soak up shots.' }),
+  P('miragehull', 'Mirage Hull', 'decoy', { cost: 2, cool: 1, desc: 'A fake ship (2 cells) appears in your waters to soak up shots. Whoever sinks it loses their next turn and shows you one of their ship parts.' }),
   P('lenscount', 'Lens Count', 'count', { rot: true, cost: 1, desc: 'Count the ship parts still afloat in a row. Turn: a column.' }),
   // Lamplight
   P('linebarrage', 'Line Barrage', 'fire', { pattern: 'line3', rot: true, cost: 6, desc: 'Fire at 3 cells in a line. Turn: a column.' }),
@@ -49,18 +49,18 @@ export const POWERS = Object.fromEntries([
   P('scanline', 'Scan Line', 'reveal', { pattern: 'row', rot: true, cost: 11, cool: 2, desc: 'Scan a whole row. Turn: a column.' }),
   // Shardbelt
   P('drillshot', 'Drill Shot', 'fire', { pattern: 'line3', rot: true, cost: 6, desc: 'Fire at 3 cells in a line. Turn: a column.' }),
-  P('blastcharges', 'Blast Charges', 'mines', { n: 3, cost: 1, desc: 'Hide 3 charges in your rocks. A shot on one ends the enemy\'s turn.' }),
+  P('blastcharges', 'Blast Charges', 'mines', { n: 3, cost: 1, desc: 'Hide up to 3 charges in your rocks (free: you still fire). A shot on one ends the enemy\'s turn and shows you one of their ship parts.' }),
   P('gnawswarm', 'Gnaw Swarm', 'random', { n: 3, cost: 6, desc: 'Mites chew 3 cells you have not tried yet.' }),
-  P('regrow', 'Regrow Shell', 'repair', { cost: 2, desc: 'Grow back the newest bite in your most damaged creature.' }),
+  P('regrow', 'Regrow Shell', 'repair', { cost: 2, desc: 'Grow back the newest bite in your most damaged creature (more bites when the enemy fires several shots a turn).' }),
   // Nebula
-  P('cloakfield', 'Cloaking Field', 'veil', { cost: 2, cool: 1, desc: 'Cloak your biggest craft for 2 enemy turns: shots bounce off it and scans miss it.' }),
+  P('cloakfield', 'Cloaking Field', 'veil', { cost: 2, cool: 3, desc: 'Cloak your biggest craft for 2 enemy turns: shots bounce off it and scans miss it.' }),
   P('tractorbeam', 'Tractor Beam', 'reveal', { pattern: 'line5', rot: true, cost: 7, desc: 'A beam lights up 5 cells in a line: ship parts there show. Turn: a column.' }),
   // Driftcoil
   P('warpshot', 'Warp Shot', 'warp', { cost: 1, desc: 'One shot that warps through cloaks and armour.' }),
   P('afterburn', 'Afterburn', 'double', { n: 2, cost: 4, desc: 'Two more shots this turn.' }),
   // Wellspring
   P('horizon', 'Event Horizon', 'fire', { pattern: 'ring', cost: 16, desc: 'Fire at the 8 cells round a point (not the middle).' }),
-  P('vanish', 'Vanish', 'veil', { cost: 2, cool: 1, desc: 'Your biggest ship slips out of sight for 2 enemy turns: shots bounce off and scans see only water.' }),
+  P('vanish', 'Vanish', 'veil', { cost: 2, cool: 3, desc: 'Your biggest ship slips out of sight for 2 enemy turns: shots bounce off and scans see only water.' }),
   // Halo
   P('starfall', 'Starfall', 'random', { n: 4, cost: 8, desc: 'Stars fall on 4 cells you have not tried yet.' }),
   P('refraction', 'Refraction', 'fire', { pattern: 'x', cost: 11, desc: 'Bent light hits an X of 5 cells.' }),
@@ -69,7 +69,7 @@ export const POWERS = Object.fromEntries([
   P('crosshatch', 'Crosshatch', 'fire', { pattern: 'plus', cost: 10, desc: 'Fire at a cross (plus) of 5 cells.' }),
   P('strafingrun', 'Strafing Run', 'fire', { pattern: 'line5', rot: true, cost: 9, cool: 2, desc: 'Fire along 5 cells in a line. Turn: a column.' }),
   P('sporeburst', 'Spore Burst', 'fire', { pattern: 'sq2', cost: 8, desc: 'Spores burst over a 2×2 block.' }),
-  P('husklure', 'Husk Lure', 'decoy', { cost: 5, cool: 2, desc: 'An empty husk drifts into your waters to soak up shots.' }),
+  P('husklure', 'Husk Lure', 'decoy', { cost: 2, cool: 1, desc: 'An empty husk drifts into your waters to soak up shots. Whoever sinks it loses their next turn and shows you one of their ship parts.' }),
   // ----- boss powers: announced turns before they fire (you see where) -----
   P('b_broadside', 'Broadside', 'fire', { pattern: 'line5', rot: true, boss: true, desc: 'Fires 5 cells in a line.' }),
   P('b_starburst', 'Starburst', 'fire', { pattern: 'sq3', boss: true, desc: 'Blasts a 3×3 square.' }),

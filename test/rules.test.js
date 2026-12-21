@@ -246,6 +246,12 @@ test('decoy: soaks shots, pops, and is never needed to win', () => {
   assert.equal(r.events[0].res, 'pop');
   assert.equal(m.players[0].board[d.cells[0][1] * 8 + d.cells[0][0]], K.DECOY);
   assert.ok(!m.over);
+  // the fake springs: the shooter's turn ends, the owner sees one of their ship parts, and their next turn is lost
+  assert.ok(r.events[0].skip && r.events[0].snag);
+  assert.equal(m.turn, 1);
+  const t = actFire(m, 1, 5, 5);
+  assert.ok(t.events.some((e) => e.k === 'skip' && e.by === 0), 'seat 0 loses a turn');
+  assert.equal(m.turn, 1, 'seat 1 goes again');
 });
 
 test('repair: mends the newest hit, the enemy sees it healed and may fire again', () => {
@@ -293,6 +299,27 @@ test('mines: a shot on one ends the shooter\'s turn', () => {
   assert.equal(r.events[0].res, 'mine');
   assert.equal(m.turn, 1, 'turn over at once');
   assert.equal(m.players[1].mines.length, 2);
+  // and it gives the shooter away: the mine's owner now sees one of the shooter's ship parts
+  const [sx, sy] = r.events[0].snag;
+  assert.ok(CELLS.some(([a, b]) => a === sx && b === sy), 'a real ship part');
+  assert.equal(m.players[1].board[sy * 8 + sx], K.SEEN_SHIP);
+  // re-using it tops the field back up to 3, never more
+  m.players[1].charge = 99; m.players[1].cool = 0; m.players[1].used = false;
+  assert.ok(R.act(m, 1, { t: 'power', x: 0, y: 0, r: 0 }).ok);
+  assert.equal(m.players[1].mines.length, 3);
+  assert.ok(!R.canPower({ ...m, turn: 1 }, 1), 'nothing to add while 3 are out');
+});
+
+test('mines matter at one shot a turn: the snag shows a ship part even when the turn would end anyway', () => {
+  const m = charged([null, 'lobsterpots']);
+  actFire(m, 0, 7, 7);
+  R.act(m, 1, { t: 'power', x: 0, y: 0, r: 0 });
+  actFire(m, 1, 6, 6);
+  const [mx, my] = m.players[1].mines[0];
+  const r = actFire(m, 0, mx, my);
+  assert.equal(r.events[0].res, 'mine');
+  assert.ok(r.events[0].snag);
+  assert.equal(R.viewFor(m, 1).me.board.filter((k) => k === K.SEEN_SHIP).length, 1);
 });
 
 test('what you see: never the enemy ships, mines, decoy or cloak; private events stay private', () => {
@@ -348,4 +375,29 @@ test('final boards exist only once the match is over, with every ship, mine and 
   assert.equal(f[0].ships.length, FLEET.length);
   assert.ok(f[0].incoming.some((k) => k === K.MISS), 'their misses on my waters are kept');
   assert.deepEqual(R.viewFor(m, 1).final, f, 'both sides see the same final boards');
+});
+
+test('full control: sized worlds, fleet cuts, per-side powers, hazards one by one', async () => {
+  const { worldById, sizedId } = await import('../public/js/data/worlds.js');
+  const w = worldById(sizedId('wellspring', 14));
+  assert.equal(w.grid.length, 14); assert.equal(w.grid[0].length, 14); assert.equal(w.base, 'wellspring');
+  assert.equal(w.grid.join('').split('O').length - 1, worldById('wellspring').grid.join('').split('O').length - 1, 'wells stay single cells');
+  assert.equal(sizedId('brinewake', 8), 'brinewake', 'the own size is the world itself');
+  assert.equal(worldById('brinewake@9'), null);
+  const g = R.makeGrid(worldById('brinewake'));
+  assert.deepEqual(R.shapeFleet(FLEET, { ships: 2 }, g), FLEET.slice(0, 2));
+  assert.ok(R.shapeFleet(FLEET, { maxSize: 2 }, g).every((id) => ['reedskiff', 'gulldinghy', 'bobber'].includes(id)));
+  assert.ok(R.shapeFleet(['netjunk', 'lanternketch'], { odd: false }, g).every((id) => id !== 'netjunk'), 'the L-shaped junk goes');
+  // never more than the grid can hold: the biggest go first
+  const huge = ['lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch'];
+  assert.ok(R.shapeFleet(huge, {}, g).length * 4 <= R.fleetRoom(g));
+  // powers per side
+  const m = smallMatch({ rules: { pow0: 'warpshot', pow1: 'random' } });
+  assert.equal(m.players[0].power, 'warpshot');
+  assert.ok(R.PICKABLE_POWERS.includes(m.players[1].power));
+  assert.equal(R.cleanRules({ pow0: 'b_broadside' }).pow0, 'own', 'boss powers are not on the list');
+  // hazards one by one: currents off, wells still on
+  const d = R.createMatch({ world: 'tidewrack', fleets: [['reedskiff'], ['reedskiff']], captains: [null, null], places: [[{ x: 0, y: 0, r: 0, f: 0 }], [{ x: 0, y: 0, r: 0, f: 0 }]], rules: { currents: false }, seed: 3 });
+  const gt = R.gridOf(d);
+  for (let y = 0; y < gt.h; y++) for (let x = 0; x < gt.w; x++) if ('<>^v'.includes(gt.ch[y * gt.w + x])) assert.deepEqual(R.bend(d, x, y), [x, y]);
 });

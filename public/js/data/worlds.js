@@ -108,6 +108,41 @@ export const WORLDS = [
 export const factionFleet = (world, factionId) => (world.factions.find((f) => f.id === factionId) || world.factions[0]).fleet;
 
 export const WORLD_BY_ID = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
-export const worldById = (id) => WORLD_BY_ID[id] || null;
+/** Grid sizes a match can pick instead of the world's own (an N×N copy of its layout). */
+export const GRID_SIZES = [8, 10, 12, 14];
+/**
+ * A world's layout scaled to n×n ('<id>@<n>'): the shape (holes, edges) and currents stretch,
+ * rocks and gravity wells stay single cells. Same palette, scenery, fleets and captains.
+ */
+function sizedWorld(base, n) {
+  const W = base.grid[0].length, H = base.grid.length;
+  if (W === n && H === n) return base;
+  const back = (t, src) => Math.min(src - 1, Math.floor(((t + 0.5) * src) / n));
+  const home = (s, src) => Math.min(n - 1, Math.floor(((s + 0.5) * n) / src));
+  const grid = [];
+  for (let y = 0; y < n; y++) {
+    let row = '';
+    for (let x = 0; x < n; x++) {
+      const sx = back(x, W), sy = back(y, H), ch = base.grid[sy][sx];
+      row += (ch === '#' || ch === 'O') && (home(sx, W) !== x || home(sy, H) !== y) ? '.' : ch;
+    }
+    grid.push(row);
+  }
+  return { ...base, id: `${base.id}@${n}`, base: base.id, size: n, grid };
+}
+/** The id of world id at a match's grid size ('world' or a GRID_SIZES number). */
+export const sizedId = (id, size) => {
+  const w = WORLD_BY_ID[id];
+  if (!GRID_SIZES.includes(size) || !w || w.base || (w.grid.length === size && w.grid[0].length === size)) return id;
+  return `${id}@${size}`;
+};
+export const worldById = (id) => {
+  if (WORLD_BY_ID[id]) return WORLD_BY_ID[id];
+  const m = typeof id === 'string' && /^([a-z]+)@(\d+)$/.exec(id);
+  if (!m || !WORLD_BY_ID[m[1]] || WORLD_BY_ID[m[1]].base || !GRID_SIZES.includes(Number(m[2]))) return null;
+  const w = sizedWorld(WORLD_BY_ID[m[1]], Number(m[2]));
+  if (w.id !== m[1]) WORLD_BY_ID[w.id] = w;
+  return w;
+};
 /** How many AI levels there are, easiest first. */
 export const LEVELS = ['easy', 'normal', 'hard', 'brutal'];
