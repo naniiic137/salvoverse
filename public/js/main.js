@@ -912,7 +912,19 @@ function battleScreen(session) {
   function setTab(t) { if (tab === t) return; tab = t; el.dataset.tab = t; sfx.move(); requestAnimationFrame(fit); }
   el.dataset.tab = tab;
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
-  function fit() { foeBoard.fit(world, S.labels); meBoard.fit(world, S.labels); }
+  function fit() {
+    foeBoard.fit(world, S.labels); meBoard.fit(world, S.labels);
+    // the log grows into any room left above the controls bar (whole lines only, 2 to 7), so no empty band
+    logBox.style.removeProperty('--lines');
+    requestAnimationFrame(() => {
+      const bar = el.querySelector('.ctlbar'), lower = el.querySelector('.lower');
+      if (!bar || !lower || !logBox.isConnected) return;
+      const lh = parseFloat(getComputedStyle(logBox).getPropertyValue('--lh')) || 22, base = parseFloat(getComputedStyle(logBox).getPropertyValue('--lines')) || 2;
+      const spare = (bar.offsetParent ? bar.getBoundingClientRect().top : el.getBoundingClientRect().bottom) - lower.getBoundingClientRect().bottom - 10;
+      const lines = Math.max(2, Math.min(7, base + Math.floor(spare / lh)));
+      if (lines !== base) logBox.style.setProperty('--lines', String(lines));
+    });
+  }
   const perTurn = () => { const r = v().rules.shots; return r === 'fleet' ? Math.max(1, v().me.ships.filter((s) => !s.sunk).length) : r; };
 
   function paintHud() {
