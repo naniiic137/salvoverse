@@ -462,7 +462,7 @@ function runPower(m, seat, pw, q, r, events) {
     }
     case 'double': m.shotsLeft += pw.n; events.push({ k: 'shots', by: seat, n: pw.n }); break;
     case 'decoy': {
-      const spot = freeSpots(m, seat, 'reefskiff');
+      const spot = freeSpots(m, seat, 'reedskiff');
       if (spot) { me.decoy = { cells: spot, hp: spot.map(() => 1), popped: false }; events.push({ k: 'decoy', by: seat, priv: { cells: spot } }); }
       break;
     }

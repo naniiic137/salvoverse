@@ -49,7 +49,7 @@ export const SHIPS = [
   S('frostmere', 'walrus', 'Tusk Walrus', 'beast', '###/.#.', 30, 'Tusks first, questions never.'),
   S('frostmere', 'icebreaker', 'Rime Icebreaker', 'ice', '####/.##.', 205, 'Cracks the floe like bread.'),
   S('frostmere', 'frostwhale', 'Frost Whale', 'beast', '#..#/####', 220, 'Sleeps under the ice, wakes angry.'),
-  // Tidewrack Narrows: the Brass Depths submariners
+  // Tidewrack Narrows: the Brass Depths divers
   S('tidewrack', 'buoymine', 'Brass Float', 'sub', '#', 45, 'A floating eye on a long chain.'),
   S('tidewrack', 'minisub', 'Pocket Sub', 'sub', '##', 40, 'Two crew, one periscope.'),
   S('tidewrack', 'divingbell', 'Diving Bell', 'sub', '#./##/#.', 35, 'A bell with a crew inside.'),
@@ -105,7 +105,7 @@ export const SHIPS = [
   S('driftcoil', 'starhopper', 'Star Hopper', 'rocket', '##', 20, 'Two seats, full throttle.'),
   S('driftcoil', 'solarsail', 'Solar Sail', 'rocket', '#./##', 55, 'Catches starlight like wind.'),
   S('driftcoil', 'comettrail', 'Comet Tail', 'rocket', '##../.##./..##', 40, 'Leaves a trail of sparks.'),
-  S('driftcoil', 'starcruiser', 'Star Cruiser', 'rocket', '.#./###/###', 210, 'Long trips, warm beds, big guns.'),
+  S('driftcoil', 'starvoyager', 'Star Voyager', 'rocket', '.#./###/###', 210, 'Long trips, warm beds, big guns.'),
   S('driftcoil', 'warpliner', 'Warp Liner', 'rocket', '######', 195, 'Six cells long, faster than light.'),
   // Wellspring Singularity: the Void Choir
   S('wellspring', 'voidmote', 'Void Mote', 'void', '#', 270, 'A speck of nothing, staring.'),
@@ -124,12 +124,12 @@ export const SHIPS = [
   // Hivecrown Void: the Star Legion (humans) against the Hive
   S('hivecrown', 'legionfighter', 'Legion Fighter', 'rocket', '##', 215, 'Small, brave, and loud.'),
   S('hivecrown', 'legionfrigate', 'Legion Frigate', 'rocket', '####/.#..', 220, 'The Legion\'s work horse.'),
-  S('hivecrown', 'legioncarrier', 'Legion Carrier', 'rocket', '#####/.###.', 225, 'A hangar with engines.'),
+  S('hivecrown', 'legionhangar', 'Legion Hangarship', 'rocket', '#####/.###.', 225, 'A hangar with engines.'),
   S('hivecrown', 'eclipse', 'Eclipse Battleplate', 'rocket', '###/###/###', 235, 'Blots out the sun when it parks.'),
   S('hivecrown', 'broodling', 'Broodling', 'hive', '##', 40, 'Hatched this morning, hungry already.'),
   S('hivecrown', 'cosmicjelly', 'Hive Jelly', 'hive', '###/#.#/#.#', 35, 'Drifting legs that sting.'),
   S('hivecrown', 'hivepod', 'Hive Pod', 'hive', '.##/###/##.', 45, 'A honeycomb that flies.'),
-  S('hivecrown', 'mothership', 'Brood Mothership', 'hive', '#.#.#/#####/.###.', 30, 'Where the broodlings come from.'),
+  S('hivecrown', 'mothership', 'Brood Mothership', 'hive', '#.#.#/#####/..#..', 30, 'Where the broodlings come from.'),
 
   // ----- boss flagships (armor: indexes of cells that take two hits) -----
   B('brinewake', 'b_harbormaw', 'Harbour Maw', 'beast', '.###./#####/.#.#.', 200, 'The thing that eats the fishing nets.', [2, 6]),

@@ -7,7 +7,7 @@
 // Phase 2 starts when the flagship has taken half its hits: the boss then fires one more shot a turn.
 // look: same as the captains' (sprites.js draws it bigger, with a crown of spikes).
 
-const D = (o) => ({ regen: 0, spawn: null, spawnEvery: 0, move: false, warn: 1, every: 5, ...o });
+const D = (o) => ({ regen: 0, spawn: null, spawnEvery: 0, move: false, warn: 1, every: 5, ...o, look: { eye: '#231c1a', coat2: '#d9c9a3', beard: 'none', hat: 'none', prop: 'none', style: 'short', ...o.look } });
 
 export const BOSSES = [
   D({ id: 'maw', world: 'brinewake', name: 'Old Netmaw', title: 'Terror of the Harbour', flagship: 'b_harbormaw', escorts: ['terncutter', 'reedskiff', 'bobber'],

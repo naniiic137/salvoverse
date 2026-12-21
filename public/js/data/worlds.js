@@ -86,7 +86,7 @@ export const WORLDS = [
     pal: { bg: '#061a1f', bg2: '#0f3f48', grid: '#11454f', line: '#4ff0ff', glow: '#d0ffff', accent: '#ffe04f' },
     blurb: 'Solar wind blows down one lane and up another.',
     grid: paint(12, 10, (x, y) => (x === 3 ? 'v' : x === 8 ? '^' : (x === 10 && y === 2) || (x === 1 && y === 7) ? '#' : '.')),
-    factions: [{ id: 'riders', name: 'Comet Riders', fleet: ['starcruiser', 'warpliner', 'comettrail', 'solarsail', 'starhopper', 'pod'] }] }),
+    factions: [{ id: 'riders', name: 'Comet Riders', fleet: ['starvoyager', 'warpliner', 'comettrail', 'solarsail', 'starhopper', 'pod'] }] }),
   W({ id: 'wellspring', name: 'Wellspring Singularity', kind: 'space', backdrop: 'vortex', level: 'brutal',
     pal: { bg: '#050510', bg2: '#1a1030', grid: '#1a1438', line: '#ff6b6b', glow: '#ffd0d0', accent: '#ffd166' },
     blurb: 'Two black wells bend every shot that comes close.',
@@ -101,7 +101,7 @@ export const WORLDS = [
     pal: { bg: '#100a05', bg2: '#3a2208', grid: '#3a260c', line: '#ffb03f', glow: '#fff0c0', accent: '#9ccf4f' },
     blurb: 'The hive\'s home. Edges wrap, fog hides, monsters wait.',
     grid: ['............', '..#.........', '............', '......#.....', '............', '.#........#.', '............', '....#.......', '............', '.........#..', '............', '...#........'],
-    factions: [{ id: 'legion', name: 'Star Legion', fleet: ['eclipse', 'legioncarrier', 'legionfrigate', 'legionfighter', 'legionfighter'] }, { id: 'hive', name: 'The Hive', fleet: ['mothership', 'hivepod', 'broodling', 'broodling', 'broodling', 'broodling'] }] }),
+    factions: [{ id: 'legion', name: 'Star Legion', fleet: ['eclipse', 'legionhangar', 'legionfrigate', 'legionfighter', 'legionfighter'] }, { id: 'hive', name: 'The Hive', fleet: ['mothership', 'hivepod', 'broodling', 'broodling', 'broodling', 'broodling'] }] }),
 ];
 
 /** The fleet a faction of a world sails with. */
