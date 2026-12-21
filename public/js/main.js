@@ -8,6 +8,7 @@ import { powerById } from './data/powers.js';
 import { BOSSES, BOSS_BY_WORLD, bossById } from './data/bosses.js';
 import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform } from './rules.js';
 import { aiNext, aiPlace, recordShots, chooseShot } from './ai.js';
+import { createAimThrottle, createRemoteAim } from './aim.js';
 /** Where you shoot, game after game (this session only): the hard and brutal bots learn to hide elsewhere. */
 const aiHistory = {};
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
@@ -740,6 +741,9 @@ function battleScreen(session) {
   const myTurn = () => !locked && v().mine && !session.over() && performance.now() >= busyTill;
   const coach = session.coach || null;
   const P_ = () => pace();
+  // online: where you point goes out (throttled), where they point is drawn on Your fleet
+  const aimTx = x.sendAim && S.shareAim ? createAimThrottle(x.sendAim) : null;
+  const remote = createRemoteAim({ tween: S.anim !== 'off' && !reduced() });
   const beat = () => P_().beat / S.animSpeed;
 
   // ----- captains: the enemy on the left, you on the right -----
@@ -1087,17 +1091,24 @@ function battleScreen(session) {
     }
     const common = { t, markers: S.markers, anim: S.anim, speed: S.animSpeed };
     if (showFoe) foeBoard.draw({ ...common, side: 'foe', view: vv, cursor: mine ? (armed || at) : null, aim: mine ? (armed ? aimCells(armed[0], armed[1]) : aim) : null, aimOk, dim: !vv.mine && !vv.over, xray: x.xray?.() || null });
-    if (showMe) meBoard.draw({ ...common, side: 'me', view: vv, warn: S.bossWarn && vv.boss?.pending ? vv.boss.pending.cells : null });
+    if (aimTx) {
+      const pointing = vv.mine && !vv.over && tab === 'foe' && (hover || armed || document.activeElement === foeCv) ? (armed || at) : null;
+      const area = pointing && powerMode ? aimCells(pointing[0], pointing[1]).map(([ax, ay]) => idx(g, ax, ay)) : null;
+      aimTx.update(pointing ? idx(g, pointing[0], pointing[1]) : null, area);
+    }
+    const ra = S.seeAim ? remote.at() : null;
+    if (showMe) meBoard.draw({ ...common, side: 'me', view: vv, warn: S.bossWarn && vv.boss?.pending ? vv.boss.pending.cells : null, remote: ra ? { ...ra, style: S.aimStyle, name: foeName.textContent.split(' ')[0] } : null });
   }
 
-  show('battle', el, { world, frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); x.leave?.(); } });
+  show('battle', el, { world, frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); aimTx?.stop(); x.leave?.(); } });
   cur.resize = fit;
   requestAnimationFrame(fit);
   pushLog(`${session.names[0]} against ${session.names[1]} in ${world.name}.`);
   if (session.boss) pushLog(`Sink ${session.names[1]}'s flagship to win. Armoured cells take two hits.`, 'warn');
   paintHud();
   setTimeout(() => { firstSight(); coachSay('battle-start'); }, 300);
-  return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); }, log: pushLog, boards: { foe: foeBoard, me: meBoard } };
+  return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); }, log: pushLog, boards: { foe: foeBoard, me: meBoard },
+    showAim: (m) => remote.got(m, g.w), stopAim: () => aimTx?.stop() };
 }
 /** A marker drawn on a little water square, for the legend. */
 function legendSwatch(c, kind, world) {
@@ -1311,7 +1322,8 @@ function onlineScreen(prefill = '') {
           if (!session) startBattle();
           session.view = m.view;
           battle.play(m.events, -1);
-        } else if (m.t === 'nope') toast(m.why);
+        } else if (m.t === 'aim') { if (session && battle) battle.showAim?.(m); } // the other player's pointer
+        else if (m.t === 'nope') toast(m.why);
         else if (m.t === 'left') { toast('The other player left.'); }
         else if (m.t === 'gone') toast('The other player dropped: waiting for them…');
         else if (m.t === 'back') toast('They are back.');
@@ -1362,6 +1374,7 @@ function onlineScreen(prefill = '') {
       const r = room.meta, w = worldById(r.world);
       session = {
         mode: 'online', world: w, rules: r.rules, seats: [], boss: null, seat: room.view.seat, view: room.view,
+        extras: { sendAim: (m) => link.send(m) },
         names: [0, 1].map((s) => { const nk = r.seats[s]?.nick; const c = captainById(s === room.view.seat ? room.view.me.captain : room.view.foe.captain); return s === room.view.seat ? (c?.name || 'You') : `${c?.name || 'Rival'}${nk ? ` (${nk})` : ''}`; }),
         act(a) { if (!link.send(a)) return { ok: false, why: 'Not connected right now.' }; return { ok: true }; },
         refresh() { session.view = room.view; },

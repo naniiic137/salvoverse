@@ -64,6 +64,17 @@ export function runDemo(name, api) {
       break;
     }
     case 'tutorial': api.tutorialStart(api.titleScreen); break;
+    case 'aim': {
+      // what the other player's live aim looks like on Your fleet (made-up pointer moves, nothing is sent)
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1);
+      const s = api.startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[caps.length - 1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      api.S.hints = false;
+      const gw = w.grid[0].length;
+      let k = 0;
+      const tick = () => { s.battleApi.showAim({ t: 'aim', cell: 3 * gw + 2 + (k % 3), area: q.get('area') ? [3 * gw + 2, 3 * gw + 3, 4 * gw + 2, 4 * gw + 3] : undefined }); k++; setTimeout(tick, 400); };
+      setTimeout(tick, 300);
+      break;
+    }
     case 'talk': api.titleScreen(); setTimeout(() => api.say('ottoline', ['Ahoy! I\'m Ottoline. Let\'s sink a few boats together.']), 200); break;
     case 'legend': {
       const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1);

@@ -142,6 +142,8 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
       ctx.strokeRect(ox + x * cs + u, oy + y * cs + u, cs - 2 * u, cs - 2 * u);
       ctx.fillStyle = 'rgba(255,74,74,0.18)'; ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
     }
+    // online: where the other player is pointing (their colour; never blocks taps)
+    if (o.remote) drawRemote(ctx, o.remote, ox, oy, cs, u);
     // aim preview and cursor
     if (o.aim) for (const [x, y] of o.aim) {
       ctx.fillStyle = o.aimOk === false ? 'rgba(255,90,90,0.28)' : 'rgba(255,240,160,0.30)';
@@ -165,6 +167,30 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
   return { fit, draw, effect, busy, get grid() { return st.g; }, get cellPx() { return st.cs / st.dpr; } };
 }
 const isOpenOrAny = (g, [x, y]) => x >= 0 && y >= 0 && x < g.w && y < g.h;
+
+/** The other player's aim: r = { x, y (may be between cells while it glides), area, alpha, style, name }. */
+export function drawRemote(ctx, r, ox, oy, cs, u) {
+  const col = '255,106,74';
+  ctx.save();
+  ctx.globalAlpha = r.alpha;
+  if (r.area) for (const [ax, ay] of r.area) { ctx.fillStyle = `rgba(${col},0.22)`; ctx.fillRect(ox + ax * cs, oy + ay * cs, cs, cs); }
+  const X = Math.round(ox + r.x * cs), Y = Math.round(oy + r.y * cs);
+  if (r.style === 'soft') { ctx.fillStyle = `rgba(${col},0.35)`; ctx.fillRect(X, Y, cs, cs); ctx.restore(); return; }
+  // a pixel reticle: four corner brackets and a dot, with a name tag above
+  const L = Math.max(3 * u, cs / 3);
+  ctx.fillStyle = `rgb(${col})`;
+  for (const [cx, cy, sx, sy] of [[X, Y, 1, 1], [X + cs, Y, -1, 1], [X, Y + cs, 1, -1], [X + cs, Y + cs, -1, -1]]) {
+    ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 2 * u, L, 2 * u); ctx.fillRect(sx > 0 ? cx : cx - 2 * u, sy > 0 ? cy : cy - L, 2 * u, L);
+  }
+  ctx.fillRect(X + cs / 2 - u, Y + cs / 2 - u, 2 * u, 2 * u);
+  if (r.name) {
+    const s = Math.max(1, Math.round(cs / 14)), w = (r.name.length * 6 - 1) * s + 4 * s;
+    const tx = Math.max(0, Math.min(ctx.canvas.width - w, X + cs / 2 - w / 2)), ty = Math.max(0, Y - 11 * s);
+    ctx.fillStyle = `rgb(${col})`; ctx.fillRect(tx, ty, w, 10 * s);
+    pixelText(ctx, r.name, tx + 2 * s, ty + 1.5 * s, { s, col: '#24140c' });
+  }
+  ctx.restore();
+}
 
 /** One marker on a cell, in the chosen style. Colour-blind safe uses shapes: X hit, dot miss, ring scan, shield bounce. */
 function drawMarker(ctx, X, Y, cs, u, k, style, p, t) {
