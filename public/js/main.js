@@ -22,7 +22,7 @@ import { h, btn, toast, modal, topModal, closeTop, moveFocus, focusFirst, create
 import { createLink, serverFor, cleanCode, isCode, inviteLink, parseInvite, keepSeat, keptSeat, forgetSeat } from './net.js';
 import { VERSION } from './version.js';
 import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, talkKey, tickKit, iconCanvas } from './kit.js';
-import { createScene, titleShip, paintMap, MAP } from './scenes.js';
+import { createScene, titleShip, paintMap, MAP, paintThumb } from './scenes.js';
 import { rulesPanel } from './rulespanel.js';
 import { worldStrip, versusStage, pickCaptain, worldTile } from './setup.js';
 import { galleryScreen } from './gallery.js';
@@ -238,6 +238,11 @@ function tutorialOffer(then) {
 // Campaign map and world card
 // =====================================================================
 let mapShipAt = 0; // which world the ship marker last stood at
+/**
+ * The world map: big island and planet pictures on one framed map, a ship marking where you are,
+ * locked worlds greyed with a padlock, and the chosen world's card docked inside the frame (beside the
+ * map on a PC, under it on a phone). First tap picks a world (the ship sails there), a second opens it.
+ */
 function campaignScreen(focusWorld = null) {
   const freq = S.bossFrequency;
   const nodes = WORLDS.map((w, i) => {
@@ -245,16 +250,18 @@ function campaignScreen(focusWorld = null) {
     return { open: worldOpen(P, i, freq, allUnlocked()), boss, bossDone: !!r.boss, stars: (r.duel ? 1 : 0) + (boss && r.boss ? 1 : 0), max: boss ? 2 : 1 };
   });
   const next = WORLDS.findIndex((_, i) => nodes[i].open && stageOf(P, i, freq) !== 'done');
-  let sel = focusWorld ?? (next >= 0 ? next : mapShipAt);
+  if (next >= 0) nodes[next].next = true;
+  let sel = Number.isInteger(focusWorld) ? focusWorld : next >= 0 ? next : mapShipAt;
   const wide = !isPhone() || innerWidth > innerHeight;
   const M = wide ? MAP.wide : MAP.tall;
-  const cv = h('canvas', { width: M.w, height: M.h, 'aria-hidden': 'true' });
+  const cv = h('canvas.mapcv', { width: M.w, height: M.h, 'aria-hidden': 'true' });
   const ctx = cv.getContext('2d');
-  const frame = h('div.mapframe', {}, cv);
+  const cell = h('div.mapcell', {}, cv);
+  const side = h('div.worldside.parch');
+  const frame = h(`div.mapframe${wide ? '.wide' : '.tall'}`, {}, cell, side);
   const box = h('div.mapbox', {}, frame);
-  const side = h('div.worldside');
   // the ship sails from where it last stood to the chosen world
-  let from = mapShipAt, sailAt = 0;
+  let from = mapShipAt, sailAt = 0, lastPaint = -1e9;
   const btns = WORLDS.map((w, i) => {
     // first tap picks the world (the ship sails there), a second tap (or Enter) opens it
     const b = h('button.mapnode', { type: 'button', 'aria-label': `World ${i + 1}: ${w.name}${nodes[i].open ? '' : ' (locked)'}`, on: {
@@ -263,7 +270,7 @@ function campaignScreen(focusWorld = null) {
       focus: () => pick(i) } });
     if (!nodes[i].open) b.setAttribute('aria-disabled', 'true');
     if (i === sel) b.dataset.first = '';
-    frame.append(b);
+    cell.append(b);
     return b;
   });
   function pick(i) {
@@ -271,31 +278,37 @@ function campaignScreen(focusWorld = null) {
   }
   function paintSide() {
     const w = WORLDS[sel], n = nodes[sel], stage = stageOf(P, sel, freq), boss = n.boss ? BOSS_BY_WORLD[w.id] : null, hz = hazardsIn(w);
+    const thumb = paintThumbEl(w);
     side.replaceChildren(...[
-      h('div.wname', {}, h('span.num', { text: String(sel + 1) }), h('h2', { text: w.name })),
+      h('div.wpicbig', {}, thumb, h('span.wnum', { text: String(sel + 1) }), n.open ? null : h('span.wlock', {}, icon('lock', 'big'))),
+      h('h2', { text: w.name }),
       h('p.blurb', { text: w.blurb }),
-      h('div.chips', {}, h('span.chip2', {}, icon('sword'), `${levelName(w.level)}`), h('span.chip2', { text: `${w.grid[0].length}×${w.grid.length}` }), ...(hz.length ? hz.map((k) => h('span.chip2', {}, icon(HAZARDS[k].icon), HAZARDS[k].name)) : [h('span.chip2', { text: 'Open water' })])),
-      LESSONS[w.id] ? h('p.hint', { text: `New here: ${LESSONS[w.id].title}` }) : null,
+      h('div.chips', {}, h('span.chip2', {}, icon('sword'), `${levelName(w.level)}`), h('span.chip2', {}, icon('grid'), `${w.grid[0].length}×${w.grid.length}`), ...(hz.length ? hz.map((k) => h('span.chip2', {}, icon(HAZARDS[k].icon), HAZARDS[k].name)) : [h('span.chip2', { text: 'Open water' })])),
+      LESSONS[w.id] ? h('p.hint', {}, icon('book'), ` New here: ${LESSONS[w.id].title}`) : null,
       h('div.stages2', {},
-        h(`div.stage${P.worlds[w.id]?.duel ? '.ok' : ''}`, {}, icon(P.worlds[w.id]?.duel ? 'star' : 'staroff'), `Duel against ${w.factions.map((f) => f.name).join(' / ')}`),
-        boss ? h(`div.stage${P.worlds[w.id]?.boss ? '.ok' : ''}`, {}, icon(P.worlds[w.id]?.boss ? 'star' : 'crown'), `Boss: ${boss.name}`) : null),
+        h(`div.stage${P.worlds[w.id]?.duel ? '.ok' : ''}`, {}, icon(P.worlds[w.id]?.duel ? 'star' : 'staroff'), `Duel: ${w.factions.map((f) => f.name).join(' / ')}`),
+        boss ? h(`div.stage${P.worlds[w.id]?.boss ? '.ok' : ''}`, {}, head(`boss-${boss.id}`, 1), `Boss: ${boss.name}${S.bossFrequency === 'off' ? '' : ` (tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)})`}`) : null),
       n.open ? btn(h('span.lab2', {}, icon(stage === 'boss' ? 'crown' : 'sword'), stage === 'boss' ? 'Fight the boss' : stage === 'done' ? 'Play again' : 'Set sail'), () => worldCard(sel), 'gold')
         : h('p.note', {}, icon('lock'), ` Clear world ${sel} to open this one.`),
-      h('p.hint', { text: S.bossFrequency === 'off' ? 'Boss fights are off (Settings).' : `Boss tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)}` }),
+      allUnlocked() ? null : btn(h('span.lab2', {}, icon('key'), 'Unlock all worlds & captains'), () => settingsScreen(() => campaignScreen(sel)), 'ghost tiny'),
     ].filter(Boolean));
     cur.world = w;
+    lastPaint = -1e9;
   }
   function fit() {
     const r = box.getBoundingClientRect();
-    // whole steps when they fill the space well, else half steps (the map should fill its box)
-    const fitK = Math.min((r.width - 32) / M.w, (r.height - 32) / M.h);
-    // (whole steps keep pixels crisp; otherwise the map fills its box: no empty bands round a small map)
-    const k = Math.max(0.5, fitK >= 2 && Math.floor(fitK) / fitK > 0.92 ? Math.floor(fitK) : Math.floor(fitK * 20) / 20);
+    const sideW = wide ? Math.min(340, Math.max(260, r.width * 0.26)) : 0;
+    side.style.width = wide ? `${sideW}px` : '';
+    // the map fills what is left inside the frame (whole steps when they fill it well: crisp pixels)
+    const availW = r.width - 32 - sideW - (wide ? 12 : 0), availH = (wide ? r.height : r.height - side.offsetHeight - 12) - 32;
+    const fitK = Math.max(0.3, Math.min(availW / M.w, availH / M.h));
+    const k = fitK >= 2 && Math.floor(fitK) / fitK > 0.9 ? Math.floor(fitK) : Math.floor(fitK * 20) / 20;
     cv.style.width = `${M.w * k}px`; cv.style.height = `${M.h * k}px`;
-    WORLDS.forEach((_, i) => { const b = btns[i]; b.style.left = `${16 + M.at[i][0] * k}px`; b.style.top = `${16 + M.at[i][1] * k}px`; });
+    WORLDS.forEach((_, i) => { const b = btns[i]; b.style.left = `${M.at[i][0] * k}px`; b.style.top = `${M.at[i][1] * k}px`; b.style.width = `${Math.max(44, 72 * k)}px`; b.style.height = `${Math.max(44, 84 * k)}px`; });
+    lastPaint = -1e9;
   }
   paintSide();
-  const el = h('div.screen.campaign', {}, header('World map', titleScreen), h('div.mapwrap', {}, box, side),
+  const el = h('div.screen.campaign', {}, header('World map', titleScreen), h('div.mapwrap', {}, box),
     ctl([[['Arrows'], 'Choose a world', 'dpad'], [['Enter'], 'Open it', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap again', 'Open it']]));
   const still = () => motion() === 'still' || S.anim === 'off';
   show('campaign', el, { world: WORLDS[sel], keys: (e) => {
@@ -307,14 +320,19 @@ function campaignScreen(focusWorld = null) {
     return true;
   }, frame: (t) => {
     const f = Math.min(1, (performance.now() - sailAt) / 700);
+    // while the ship sails: every frame; else a calm 10 frames a second (still: only when something changed)
+    if (f >= 1 && t - lastPaint < (still() ? 1e9 : 100)) return;
+    lastPaint = t;
     const a = M.at[from], b = M.at[sel], e = f * f * (3 - 2 * f);
-    const ship = [Math.round(a[0] + (b[0] - a[0]) * e), Math.round(a[1] + (b[1] - a[1]) * e) - 26];
+    const ship = [Math.round(a[0] + (b[0] - a[0]) * e), Math.round(a[1] + (b[1] - a[1]) * e) - 14];
     if (f >= 1) mapShipAt = sel;
     paintMap(ctx, WORLDS, nodes, { wide, t, ship, sel, still: still() });
   } });
   cur.resize = fit;
   requestAnimationFrame(fit);
 }
+/** A world's still picture as a canvas element (the map card and others). */
+function paintThumbEl(w) { return paintThumb(h('canvas.wthumb', { 'aria-hidden': 'true' }), w, 120, 50); }
 
 function worldCard(i) {
   const w = WORLDS[i], stage = stageOf(P, i, S.bossFrequency), boss = hasBoss(i, S.bossFrequency) ? BOSS_BY_WORLD[w.id] : null;

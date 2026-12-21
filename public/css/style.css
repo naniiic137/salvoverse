@@ -136,16 +136,28 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .mainmenu nav.small .btn { font-size: 10px; flex-direction: column; gap: 2px; padding: 2px; min-height: 56px; }
 .title .ver { grid-column: 1 / -1; justify-self: center; color: #f2dcb4; font-size: 16px; text-shadow: 1px 1px 0 #000; }
 
-/* ---------- world map ---------- */
+/* ---------- world map: one wooden frame holding the map and the chosen world's parchment card ---------- */
 .screen.campaign { max-width: none; height: 100%; gap: 8px; }
-.mapwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; }
-.mapbox { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.mapframe { position: relative; border: 16px solid transparent; border-image: var(--sk-wood) 8 / 16px round; box-shadow: 6px 6px 0 var(--shadow); line-height: 0; }
-.mapframe canvas { display: block; }
-.mapnode { position: absolute; width: 44px; height: 52px; transform: translate(-50%, -62%); background: none; border: 0; padding: 0; cursor: pointer; }
+.mapwrap { flex: 1; min-height: 0; display: flex; }
+.mapbox { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.mapframe { display: flex; gap: 12px; align-items: stretch; border: 16px solid transparent; border-image: var(--sk-wood) 8 / 16px round; background: #24160f; background-clip: padding-box; box-shadow: 6px 6px 0 var(--shadow); }
+.mapframe.tall { flex-direction: column; gap: 8px; }
+.mapcell { position: relative; line-height: 0; flex: none; align-self: center; }
+.mapcell canvas { display: block; image-rendering: pixelated; }
+.mapnode { position: absolute; width: 64px; height: 76px; transform: translate(-50%, -66%); background: none; border: 0; padding: 0; cursor: pointer; }
 .mapnode:focus-visible { outline: 3px dashed #f2c14e; outline-offset: 0; }
-.mapnode:disabled { cursor: default; }
-.worldside { display: flex; flex-direction: column; gap: 8px; padding: 4px 6px; min-height: 0; max-height: 100%; overflow-y: auto; align-self: center; }
+.worldside.parch { --ink: #3a2414; --dim: #7a5a3a; --paper-2: #ead4a4; --line: #c4a46e; --head: #7a4a18; --green: #2f7a22; --warn: #9a5a10;
+  flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow-y: auto; min-height: 0; color: var(--ink);
+  border: 3px solid #24140c; border-image: none; background: #f3e3bd; background-clip: border-box; box-shadow: inset 0 0 0 3px #d9c08e, inset 0 -8px 0 #e6d0a0; }
+.worldside .wpicbig { position: relative; line-height: 0; border: 3px solid #24140c; }
+.worldside .wpicbig canvas { width: 100%; height: auto; aspect-ratio: 120 / 50; display: block; }
+.worldside .wpicbig .wnum { position: absolute; left: 4px; top: 4px; padding: 3px 6px 2px; font: 400 12px/1 var(--pixel); color: #2a1806; background: #f2c14e; border: 2px solid #24140c; }
+.worldside .wpicbig .wlock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 12, 20, 0.5); }
+.worldside h2 { font-size: 15px; line-height: 1.2; color: #4a2410; }
+.worldside .blurb { font-size: 20px; line-height: 1.05; }
+.worldside .hint { display: flex; align-items: center; gap: 4px; color: var(--dim); }
+.worldside .chip2 { font-size: 17px; }
+.worldside .stage .head { width: 24px; height: 22px; background: #3a1a14; }
 .title .ctlbar { grid-column: 1 / -1; justify-self: stretch; }
 .worldside .wname { display: flex; align-items: center; gap: 8px; }
 .worldside .wname .num { font: 400 22px var(--pixel); color: var(--head); }
@@ -637,8 +649,13 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .menu .btn small { font-size: 15px; }
   .menu .btn b { font-size: 13px; }
   .menu .btn small { font-size: 16px; }
-  .mapwrap { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  .worldside { max-height: 44vh; }
+  .mapframe { border-width: 10px; border-image-width: 10px; }
+  .worldside.parch { max-height: 38vh; padding: 6px 8px; gap: 5px; }
+  .worldside .wpicbig, .worldside .blurb { display: none; }
+  .worldside .hint { display: none; }
+  .worldside .stage { font-size: 17px; }
+  .worldside .chip2 { font-size: 15px; }
+  .worldside h2 { font-size: 12px; }
   .capwrap, .placewrap { grid-template-columns: minmax(0, 1fr); }
   .capdetail { position: static; order: -1; }
   .capdetail .stage3 { min-height: 0; }
