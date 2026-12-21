@@ -105,7 +105,7 @@ export function runDemo(name, api) {
       // straight into a practice battle with the cheat panel open
       api.P.practice = { world: w.id, xray: true, charge: true };
       api.practiceStart();
-      setTimeout(() => { document.querySelector('.row.sticky .btn')?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
+      setTimeout(() => { [...document.querySelectorAll('.btn.go')].find((b) => b.offsetParent)?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
       break;
     }
     case 'tutorial': api.tutorialStart(api.titleScreen); break;

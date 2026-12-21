@@ -287,8 +287,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .lobbyside { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 64px; }
 .lobbyside .btn.go { width: 100%; }
 .lobbymain { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.lobbymain .vstage { min-height: 260px; }
-/* tall PC screens: the stage takes the spare height instead of leaving an empty band under the rules */
+.lobbymain .vstage { min-height: 260px; }/* tall PC screens: the stage takes the spare height instead of leaving an empty band under the rules */
 @media (min-width: 760px) { .lobbywrap { align-items: stretch; } .lobbyside { align-self: start; } .lobbymain .vstage { flex: 1; } }
 .lobbymain .wstrip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .lobbymain .wtile .wicons { display: none; }
