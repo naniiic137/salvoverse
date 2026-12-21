@@ -1,6 +1,6 @@
-// All the art, drawn in code: chibi captains (big heads, flat colour blocks, one or
-// two shades, no outlines), ships and creatures on the grid, and the moving
-// backdrops of each world. Nothing here is loaded from a file.
+// The chibi captains, drawn in code (big heads, flat colour blocks, one or two
+// shades, no outlines), plus small colour helpers. Ships live in shipart.js and
+// the world scenes in scenes.js. Nothing here is loaded from a file.
 
 // ---------- colour helpers ----------
 function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -11,12 +11,6 @@ export function shade(hex, amt) {
   return amt >= 0 ? toHex(r + (255 - r) * amt, g + (255 - g) * amt, b + (255 - b) * amt) : toHex(r * (1 + amt), g * (1 + amt), b * (1 + amt));
 }
 export function mix(a, b, t) { const x = hexToRgb(a), y = hexToRgb(b); return toHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t); }
-function hsl(h, s, l) {
-  s /= 100; l /= 100;
-  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
-  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-  return toHex(255 * f(0), 255 * f(8), 255 * f(4));
-}
 const hash = (n) => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
 // ---------- captains: a 24 × 36 chibi on a pixel buffer ----------
@@ -40,7 +34,7 @@ function bodyFor(look) {
 }
 
 /** The pixels of a captain (or a boss) as rows of colours (null = see-through). */
-export function captainPixels(look, { blink = false, boss = false } = {}) {
+export function captainPixels(look, { blink = false, boss = false, pose = '' } = {}) {
   const b = buf();
   const sp = look.species || 'human';
   const skin = look.skin, skinD = shade(skin, -0.18), hair = look.hair, hairD = shade(hair, -0.22), hairL = shade(hair, 0.18);
@@ -188,6 +182,23 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
   if (prop === 'orb') { rect(b, 1, 23, 4, 4, look.eye); px(b, 1, 23, null); px(b, 4, 23, null); px(b, 2, 23, '#ffffff'); }
   if (prop === 'book') { rect(b, 0, 24, 5, 5, '#7a2a2a'); rect(b, 1, 25, 3, 3, '#e8e0c8'); }
   if (prop === 'pick') { rect(b, 2, 17, 1, 13, wood); rect(b, 0, 16, 6, 2, metal); px(b, 0, 18, metal); }
+  // poses: waving, cheering (a hit!), flinching (we got hit), angry (a ship sank)
+  if (pose.startsWith('wave') || pose === 'cheer') {
+    const f = pose === 'wave2' ? 1 : 0;
+    const arm = (side) => {
+      const ax = side > 0 ? 18 : 4;
+      for (let j = 19; j < 29; j++) for (let i = ax; i < ax + 2; i++) b[j][i] = null;
+      if (side > 0) { rect(b, 18, 15, 2, 4, coat); rect(b, 19, 12, 2, 4, coat); rect(b, 19 + f, 9, 3, 3, skin); }
+      else { rect(b, 4, 15, 2, 4, coat); rect(b, 3, 12, 2, 4, coat); rect(b, 2, 9, 3, 3, skin); }
+    };
+    arm(1);
+    if (pose === 'cheer') { arm(-1); rect(b, hx + 5, ey + 3, 4, 2, '#7a2a2a'); rect(b, hx + 6, ey + 4, 2, 1, '#e86a6a'); }
+  }
+  if (pose === 'flinch' || pose === 'angry') {
+    rect(b, hx + 2, ey - 1, 4, 3, skin); rect(b, hx + hw - 6, ey - 1, 4, 3, skin);
+    if (pose === 'flinch') { rect(b, hx + 2, ey, 3, 1, eye); px(b, hx + 4, ey + 1, eye); rect(b, hx + hw - 5, ey, 3, 1, eye); px(b, hx + hw - 5, ey + 1, eye); rect(b, hx + hw, hy + 4, 1, 2, '#9fd8ff'); px(b, hx + hw, hy + 3, '#d8f4ff'); }
+    else { rect(b, hx + 3, ey, 2, 2, eye); rect(b, hx + hw - 5, ey, 2, 2, eye); px(b, hx + 2, ey - 2, hairD); px(b, hx + 3, ey - 1, hairD); px(b, hx + 4, ey - 1, hairD); px(b, hx + hw - 3, ey - 2, hairD); px(b, hx + hw - 4, ey - 1, hairD); px(b, hx + hw - 5, ey - 1, hairD); rect(b, hx + 5, ey + 4, 4, 1, shade(skin, -0.45)); rect(b, hx + hw - 2, hy + 2, 2, 1, '#e8483a'); rect(b, hx + hw - 1, hy + 1, 1, 3, '#e8483a'); }
+  }
   if (boss) {
     // a spiked crown sitting right on top of whatever the head ends in (hair, hat, dome), never floating
     let top = 0;
@@ -203,7 +214,7 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
 const spriteCache = new Map();
 /** A small canvas with the captain drawn at 1 pixel per art pixel (cached). */
 export function captainCanvas(id, look, opts = {}) {
-  const key = `${id}|${opts.blink ? 1 : 0}|${opts.boss ? 1 : 0}`;
+  const key = `${id}|${opts.blink ? 1 : 0}|${opts.boss ? 1 : 0}|${opts.pose || ''}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement('canvas');
   c.width = SPRITE_W; c.height = SPRITE_H;
@@ -213,225 +224,25 @@ export function captainCanvas(id, look, opts = {}) {
   return c;
 }
 /** Draws a captain into a canvas element sized for it, with an idle bob and blink at time t (ms). */
-export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false } = {}) {
+export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false, pose = '', flip = false } = {}) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const seed = [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const blink = !still && ((t + seed * 97) % 3400) < 140;
-  const bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
-  const scale = Math.max(1, Math.floor(Math.min(canvas.width / SPRITE_W, canvas.height / (SPRITE_H + 1))));
+  const blink = !still && !pose && ((t + seed * 97) % 3400) < 140;
+  let bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
+  // poses move too: a wave swings the hand, a cheer hops, a flinch shakes
+  let p = pose, dx = 0;
+  if (pose === 'wave') p = still || Math.floor(t / 320) % 2 ? 'wave1' : 'wave2';
+  if (pose === 'cheer' && !still) bob = Math.floor(t / 180) % 2 ? -2 : 0;
+  if (pose === 'flinch' && !still) dx = Math.floor(t / 60) % 2 ? 1 : -1;
+  const scale = Math.max(1, Math.floor(Math.min(canvas.width / SPRITE_W, canvas.height / (SPRITE_H + 3))));
   const w = SPRITE_W * scale, h = SPRITE_H * scale;
-  const x = Math.floor((canvas.width - w) / 2), y = Math.floor(canvas.height - h - scale) + bob * scale;
+  const x = Math.floor((canvas.width - w) / 2) + dx * scale, y = Math.floor(canvas.height - h - scale) + bob * scale;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(x + 5 * scale, canvas.height - scale * 2, 14 * scale, scale * 2);
-  ctx.drawImage(captainCanvas(id, look, { blink, boss }), x, y, w, h);
+  ctx.fillRect(Math.floor((canvas.width - w) / 2) + 5 * scale, canvas.height - scale * 2, 14 * scale, scale * 2);
+  const img = captainCanvas(id, look, { blink, boss, pose: p });
+  if (flip) { ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); ctx.restore(); }
+  else ctx.drawImage(img, x, y, w, h);
 }
 
-// ---------- ships on the grid ----------
-const LOOK_TONE = { ice: [205, 30, 78], glass: null, crystal: null, robot: null };
-/** The three tones of a ship: base, light, dark. */
-export function shipTones(ship) {
-  if (ship.look === 'ice') return ['#cfe6f2', '#f4fbff', '#8fb8d0'];
-  const s = ship.look === 'robot' ? 18 : ship.look === 'void' ? 28 : 38;
-  const l = ship.look === 'void' ? 30 : ship.look === 'golem' ? 32 : 46;
-  void LOOK_TONE;
-  return [hsl(ship.hue, s, l), hsl(ship.hue, s, l + 14), hsl(ship.hue, s, l - 14)];
-}
-
-/**
- * Draws one ship. cells: grid cells [x, y]; cs: cell size in px; ox, oy: where the grid starts;
- * same(x, y): is that grid cell part of this ship (for joining cells); hp/max: damage per cell (optional);
- * alpha: see-through (placing, cloaked). wrapW/H: grid size (for neighbour checks across a wrap).
- */
-export function drawShip(ctx, ship, cells, cs, ox, oy, { hp = null, max = null, alpha = 1, t = 0, gw = 99, gh = 99, wrap = false } = {}) {
-  const [base, light, dark] = shipTones(ship);
-  const u = Math.max(1, Math.floor(cs / 10));
-  const keySet = new Set(cells.map(([x, y]) => `${x},${y}`));
-  const has = (x, y) => { if (wrap) { x = (x + gw) % gw; y = (y + gh) % gh; } return keySet.has(`${x},${y}`); };
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  const mid = Math.floor(cells.length / 2);
-  cells.forEach(([cx, cy], i) => {
-    const x0 = ox + cx * cs, y0 = oy + cy * cs;
-    const L = has(cx - 1, cy), R = has(cx + 1, cy), U = has(cx, cy - 1), D = has(cx, cy + 1);
-    const inset = Math.max(1, Math.round(cs * 0.1));
-    const x = x0 + (L ? 0 : inset), y = y0 + (U ? 0 : inset), w = cs - (L ? 0 : inset) - (R ? 0 : inset), h = cs - (U ? 0 : inset) - (D ? 0 : inset);
-    const round = ['beast', 'shell', 'alien', 'hive', 'void', 'sub', 'saucer', 'glass'].includes(ship.look);
-    ctx.fillStyle = base;
-    ctx.fillRect(x, y, w, h);
-    if (round) {
-      // knock the outer corners off for a rounder, living look
-      ctx.clearRect(0, 0, 0, 0);
-      ctx.fillStyle = 'rgba(0,0,0,0)';
-      if (!L && !U) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillRect(x, y, u * 2, u * 2); ctx.restore(); }
-      if (!R && !U) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillRect(x + w - u * 2, y, u * 2, u * 2); ctx.restore(); }
-      if (!L && !D) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillRect(x, y + h - u * 2, u * 2, u * 2); ctx.restore(); }
-      if (!R && !D) { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillRect(x + w - u * 2, y + h - u * 2, u * 2, u * 2); ctx.restore(); }
-    }
-    // light on top-left edges, shade on bottom-right edges (no outlines)
-    ctx.fillStyle = light;
-    if (!U) ctx.fillRect(x + u, y, w - 2 * u, u);
-    if (!L) ctx.fillRect(x, y + u, u, h - 2 * u);
-    ctx.fillStyle = dark;
-    if (!D) ctx.fillRect(x + u, y + h - u, w - 2 * u, u);
-    if (!R) ctx.fillRect(x + w - u, y + u, u, h - 2 * u);
-    const cxp = x0 + cs / 2, cyp = y0 + cs / 2;
-    const dot = (dx, dy, c, s = 1) => { ctx.fillStyle = c; ctx.fillRect(Math.round(cxp + dx * u - (s * u) / 2), Math.round(cyp + dy * u - (s * u) / 2), s * u, s * u); };
-    switch (ship.look) {
-      case 'hull':
-        ctx.fillStyle = dark; ctx.fillRect(x + u, cyp - u / 2, w - 2 * u, u);
-        if (i === mid) { dot(0, -1, '#efe6d0', 3); dot(0, -3, '#efe6d0', 2); dot(-1, 2, '#6a4a2a', 1); }
-        else if (i === 0) { dot(-1, -1, '#e8d8a8', 2); dot(1, -1, '#e8d8a8', 2); }
-        break;
-      case 'sub':
-        dot(0, 0, '#bfe8f0', 2); dot(0, 0, '#3a5a6a', 1);
-        if (i === mid) { dot(0, -3, dark, 1); dot(1, -4, dark, 1); }
-        break;
-      case 'barge':
-        ctx.fillStyle = dark; for (let k = 1; k < 4; k++) ctx.fillRect(x + u, y + (k * h) / 4, w - 2 * u, Math.max(1, u / 2));
-        if (i === 0) { dot(0, 0, '#2a2a2a', 3); dot(1, -1, '#ffd23f', 1); }
-        break;
-      case 'beast': case 'shell': case 'alien': case 'hive': case 'void':
-        if (i === 0) { dot(-2, -1, '#f4f4ec', 2); dot(2, -1, '#f4f4ec', 2); dot(-2, -1, '#1a1a1a', 1); dot(2, -1, '#1a1a1a', 1); dot(0, 2, dark, 2); }
-        else if (ship.look === 'shell') { dot(-1, -1, light, 2); dot(2, 1, dark, 1); }
-        else if (ship.look === 'hive') { dot(-2, -2, dark, 2); dot(2, 0, dark, 2); dot(-1, 2, dark, 2); }
-        else if (ship.look === 'void') { dot(0, 0, '#ff6a8a', 1); dot(-2, 2, dark, 2); }
-        else { dot(-2, 1, light, 1); dot(2, -2, light, 1); dot(1, 2, dark, 2); }
-        break;
-      case 'golem':
-        ctx.fillStyle = '#ff8a3d';
-        ctx.fillRect(x + w * 0.3, y + h * 0.25, u, h * 0.4); ctx.fillRect(x + w * 0.3, y + h * 0.6, w * 0.35, u);
-        if (i === 0) { dot(-2, -2, '#ffd23f', 2); dot(2, -2, '#ffd23f', 2); }
-        break;
-      case 'ice':
-        dot(-2, -2, '#ffffff', 2); dot(2, 2, '#a8cce0', 2);
-        if (i === mid) { dot(0, -2, '#e84a4a', 2); dot(0, 0, '#5a5a6a', 1); }
-        break;
-      case 'glass':
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + u, y + u, w / 3, u);
-        dot(2, 2, light, 1);
-        if (Math.floor(t / 400 + i) % 5 === 0) dot(-1, -1, '#ffffff', 1);
-        break;
-      case 'fort':
-        if (!U) { ctx.fillStyle = dark; for (let k = 0; k < 3; k++) ctx.fillRect(x + u + k * (w / 3), y, u * 2, u * 2); }
-        dot(0, 1, '#2a2a2a', 2);
-        if (i === 0) { dot(0, -3, '#e8e0d0', 1); dot(1, -4, '#e84a4a', 2); }
-        break;
-      case 'robot':
-        dot(-3, -3, dark, 1); dot(3, -3, dark, 1); dot(-3, 3, dark, 1); dot(3, 3, dark, 1);
-        ctx.fillStyle = dark; ctx.fillRect(x + w * 0.3, y + h * 0.45, w * 0.4, u);
-        if (i === 0) dot(0, -1, Math.floor(t / 500) % 2 ? '#4ff0ff' : '#2a9ab0', 2);
-        break;
-      case 'rocket':
-        ctx.fillStyle = light; ctx.fillRect(x + u, cyp - u, w - 2 * u, u);
-        if (i === 0) dot(0, 0, '#bfe8ff', 3);
-        if (i === cells.length - 1 && cells.length > 1) dot(0, 0, Math.floor(t / 150) % 2 ? '#ffb84f' : '#ff6a3d', 2);
-        break;
-      case 'saucer':
-        ctx.fillStyle = dark; ctx.fillRect(x + u, cyp + u, w - 2 * u, u);
-        dot(-2, 1, Math.floor(t / 300 + i) % 2 ? '#fff07a' : '#7af0ff', 1); dot(2, 1, Math.floor(t / 300 + i + 1) % 2 ? '#fff07a' : '#7af0ff', 1);
-        if (i === mid) dot(0, -2, '#bfe8ff', 3);
-        break;
-      case 'crystal':
-        ctx.fillStyle = light; ctx.beginPath(); ctx.moveTo(x + u, y + u); ctx.lineTo(x + w / 2, y + u); ctx.lineTo(x + u, y + h / 2); ctx.fill();
-        dot(2, 2, '#ffffff', 1);
-        break;
-      default: break;
-    }
-    // damage on this cell
-    if (hp && max && hp[i] < max[i]) {
-      if (hp[i] > 0) { ctx.fillStyle = 'rgba(30,20,20,0.55)'; ctx.fillRect(x0 + cs * 0.3, y0 + cs * 0.3, u * 2, u * 2); ctx.fillRect(x0 + cs * 0.55, y0 + cs * 0.5, u * 2, u); }
-      else { ctx.fillStyle = 'rgba(25,18,18,0.6)'; ctx.fillRect(x, y, w, h); }
-    }
-    if (max && max[i] > 1 && (!hp || hp[i] > 0)) { // armour plate
-      ctx.fillStyle = '#c8ccd8'; ctx.fillRect(x0 + cs - 4 * u, y0 + 2 * u, 2 * u, 2 * u);
-    }
-  });
-  ctx.restore();
-}
-
-/** A small picture of a ship's shape, for lists (canvas sized here). */
-export function shipIcon(canvas, ship, cell = 10) {
-  const xs = ship.cells.map((c) => c[0]), ys = ship.cells.map((c) => c[1]);
-  const w = Math.max(...xs) + 1, h = Math.max(...ys) + 1;
-  canvas.width = w * cell; canvas.height = h * cell;
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  drawShip(ctx, ship, ship.cells, cell, 0, 0, { max: ship.cells.map((_, i) => ((ship.armor || []).includes(i) ? 2 : 1)) });
-}
-
-// ---------- backdrops ----------
-/**
- * Paints a world's backdrop on a small canvas (it is shown scaled up, pixelated).
- * style: from the world; pal: its colours; t: time in ms.
- */
-export function paintBackdrop(ctx, W, H, world, t) {
-  const p = world.pal, st = world.backdrop;
-  // sky / sea bands
-  const bands = 6;
-  for (let i = 0; i < bands; i++) { ctx.fillStyle = mix(p.bg, p.bg2, i / (bands - 1)); ctx.fillRect(0, Math.floor((i * H) / bands), W, Math.ceil(H / bands) + 1); }
-  const n = (k) => hash(k * 7919 + world.id.length * 131);
-  const spaceLike = world.kind === 'space';
-  if (spaceLike || st === 'nebula') {
-    for (let k = 0; k < 70; k++) {
-      const x = Math.floor(n(k) * W), y = Math.floor(n(k + 500) * H), tw = (Math.sin(t / 600 + k) + 1) / 2;
-      ctx.fillStyle = tw > 0.7 ? p.glow : shade(p.line, -0.2);
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  const sec = t / 1000;
-  switch (st) {
-    case 'waves': case 'gulls': case 'beam': case 'current':
-      for (let row = 0; row < 9; row++) {
-        const y = Math.floor(H * 0.25 + row * (H * 0.085)), off = (sec * (6 + row) * (st === 'current' ? 3 : 1)) % 24;
-        ctx.fillStyle = shade(p.bg2, 0.1 + row * 0.02);
-        for (let x = -24; x < W + 24; x += 24) { ctx.fillRect(Math.floor(x + off + (row % 2) * 12), y, 8, 1); ctx.fillRect(Math.floor(x + off + (row % 2) * 12) + 2, y - 1, 4, 1); }
-      }
-      if (st === 'gulls') for (let k = 0; k < 4; k++) {
-        const gx = (n(k) * W + sec * (8 + k * 3)) % (W + 20) - 10, gy = H * 0.1 + n(k + 9) * H * 0.15, flap = Math.floor(sec * 4 + k) % 2;
-        ctx.fillStyle = '#f4f4f0'; ctx.fillRect(Math.floor(gx), Math.floor(gy), 2, 1); ctx.fillRect(Math.floor(gx) + 3, Math.floor(gy), 2, 1); ctx.fillRect(Math.floor(gx) + 2, Math.floor(gy) + flap, 1, 1);
-      }
-      if (st === 'beam') {
-        const a = sec * 0.6, bx = W * 0.85, by = H * 0.15;
-        ctx.fillStyle = 'rgba(255,240,180,0.08)';
-        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a) * W * 1.2 - 12, by + Math.sin(a) * W * 1.2); ctx.lineTo(bx + Math.cos(a) * W * 1.2 + 12, by + Math.sin(a) * W * 1.2 + 12); ctx.fill();
-        ctx.fillStyle = '#e8e0d0'; ctx.fillRect(Math.floor(bx) - 1, Math.floor(by), 3, 10); ctx.fillStyle = '#ffd86a'; ctx.fillRect(Math.floor(bx) - 1, Math.floor(by) - 2, 3, 2);
-      }
-      break;
-    case 'bubbles':
-      for (let k = 0; k < 30; k++) { const x = Math.floor(n(k) * W + Math.sin(sec + k) * 2), y = Math.floor(H - ((sec * (8 + n(k + 3) * 10) + n(k + 7) * H) % H)); ctx.fillStyle = shade(p.glow, -0.2); ctx.fillRect(x, y, 1 + (k % 2), 1 + (k % 2)); }
-      for (let k = 0; k < 9; k++) { const bx = Math.floor(n(k + 40) * W); ctx.fillStyle = shade(p.line, -0.35); for (let y = 0; y < H * 0.35; y += 2) ctx.fillRect(bx + Math.round(Math.sin(sec * 1.4 + y * 0.15 + k) * 2), H - y, 2, 2); }
-      break;
-    case 'snow':
-      for (let k = 0; k < 60; k++) { const x = Math.floor((n(k) * W + Math.sin(sec * 0.7 + k) * 4 + W) % W), y = Math.floor((sec * (6 + n(k + 2) * 8) + n(k + 5) * H) % H); ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1, 1); }
-      for (let k = 0; k < 5; k++) { ctx.fillStyle = '#dcecf6'; ctx.fillRect(Math.floor(n(k + 60) * W), Math.floor(H * 0.5 + n(k + 61) * H * 0.45), 12 + Math.floor(n(k + 62) * 14), 3); }
-      break;
-    case 'embers': case 'shimmer':
-      for (let k = 0; k < 40; k++) { const x = Math.floor(n(k) * W + Math.sin(sec * 2 + k) * 3), y = Math.floor(H - ((sec * (10 + n(k + 3) * 14) + n(k + 7) * H) % H)); ctx.fillStyle = k % 3 ? p.accent : p.glow; ctx.fillRect(x, y, 1, 1); }
-      for (let row = 0; row < 4; row++) { ctx.fillStyle = shade(p.line, -0.5 + row * 0.08); const y = Math.floor(H * 0.7 + row * 6); for (let x = 0; x < W; x += 4) ctx.fillRect(x, y + Math.round(Math.sin(sec * 1.5 + x * 0.1 + row) * 1.5), 4, 2); }
-      break;
-    case 'asteroids':
-      for (let k = 0; k < 12; k++) { const s = 3 + Math.floor(n(k + 3) * 6), x = Math.floor((n(k) * W + sec * (2 + n(k + 1) * 4)) % (W + 10)) - 5, y = Math.floor(n(k + 2) * H); ctx.fillStyle = shade(p.bg2, 0.25); ctx.fillRect(x, y, s, s - 1); ctx.fillStyle = shade(p.bg2, 0.45); ctx.fillRect(x, y, s - 1, 1); }
-      break;
-    case 'nebula':
-      for (let k = 0; k < 6; k++) { const cx = n(k) * W, cy = n(k + 20) * H, r = 14 + n(k + 30) * 22; ctx.fillStyle = k % 2 ? 'rgba(255,143,208,0.10)' : 'rgba(178,141,255,0.10)'; for (let d = 0; d < 3; d++) ctx.fillRect(Math.floor(cx - r + d * 4 + Math.sin(sec * 0.3 + k) * 3), Math.floor(cy - r / 2 + d * 3), Math.floor(r * 2 - d * 8), Math.floor(r - d * 6)); }
-      break;
-    case 'streams':
-      for (let k = 0; k < 26; k++) { const x = Math.floor((n(k) * W + sec * 40 * (0.5 + n(k + 1))) % (W + 30)) - 15, y = Math.floor(n(k + 2) * H); ctx.fillStyle = k % 4 ? shade(p.line, -0.3) : p.glow; ctx.fillRect(x, y, 6 + (k % 3) * 3, 1); }
-      break;
-    case 'vortex':
-      for (const [cx, cy] of [[W * 0.3, H * 0.35], [W * 0.72, H * 0.7]]) for (let k = 0; k < 36; k++) { const a = sec * 0.8 + k * 0.6, r = 3 + (k % 12) * 2.2; ctx.fillStyle = k % 3 ? shade(p.line, -0.3) : p.glow; ctx.fillRect(Math.floor(cx + Math.cos(a) * r), Math.floor(cy + Math.sin(a) * r * 0.6), 1, 1); }
-      break;
-    case 'halo': {
-      const cx = W / 2, cy = H * 1.05, r = W * 0.7;
-      for (let a = Math.PI * 1.05; a < Math.PI * 1.95; a += 0.01) { ctx.fillStyle = Math.floor(a * 40 + sec * 4) % 7 ? shade(p.line, -0.25) : p.glow; ctx.fillRect(Math.floor(cx + Math.cos(a) * r), Math.floor(cy + Math.sin(a) * r * 0.55), 2, 2); }
-      break;
-    }
-    case 'hive':
-      for (let y = 0; y < H; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < W; x += 8) { const g = (Math.sin(sec * 1.2 + x * 0.05 + y * 0.07) + 1) / 2; ctx.fillStyle = mix(p.bg, p.bg2, 0.3 + g * 0.5); ctx.fillRect(x, y, 6, 6); }
-      for (let k = 0; k < 18; k++) { ctx.fillStyle = p.accent; ctx.fillRect(Math.floor((n(k) * W + Math.sin(sec + k) * 4)), Math.floor((n(k + 4) * H - sec * 5 + H * 2) % H), 1, 1); }
-      break;
-    default: break;
-  }
-}

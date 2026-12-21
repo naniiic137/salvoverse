@@ -78,7 +78,8 @@ test('every captain and boss has art the sprite drawer knows', () => {
     if (look.prop && look.prop !== 'none') assert.ok(src.includes(`prop === '${look.prop}'`), `${id}: prop ${look.prop} is drawn`);
     if (look.beard && look.beard !== 'none') assert.ok(src.includes(`bd === '${look.beard}'`), `${id}: beard ${look.beard} is drawn`);
   }
-  for (const s of SHIPS) { assert.ok(LOOKS.includes(s.look), `${s.id}: look ${s.look}`); assert.ok(src.includes(`'${s.look}'`), `${s.look} is drawn`); }
+  const shipSrc = readFileSync(new URL('../public/js/shipart.js', import.meta.url), 'utf8');
+  for (const s of SHIPS) { assert.ok(LOOKS.includes(s.look), `${s.id}: look ${s.look}`); assert.ok(shipSrc.includes(`'${s.look}'`), `${s.look} is drawn`); }
 });
 
 test('ships are joined shapes (side by side), names and ids are unique', () => {

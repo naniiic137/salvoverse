@@ -13,7 +13,7 @@ const PORT = Number(process.env.CDP_PORT) || 9751;
 const BASE = process.env.BASE || 'http://127.0.0.1:8791/';
 const [out, ...jobs] = process.argv.slice(2);
 const tmp = process.env.TEMP || process.env.TMP || '.';
-const profile = join(tmp, `shots-profile-${process.pid}`);
+const profile = process.env.PROFILE || join(tmp, `shots-profile-${process.pid}`);
 mkdirSync(out, { recursive: true });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,5 +60,6 @@ try {
 } finally {
   chrome.kill();
   await wait(800);
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* chrome may hold it a moment */ }
+  // KEEP_PROFILE=1 leaves the throwaway profile where it is (TEMP), for machines where nothing may be deleted
+  if (!process.env.KEEP_PROFILE) try { rmSync(profile, { recursive: true, force: true }); } catch { /* chrome may hold it a moment */ }
 }

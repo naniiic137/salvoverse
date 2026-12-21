@@ -636,6 +636,20 @@ export function eventsFor(events, seat) {
   return events.map((e) => { if (!('priv' in e) || e.by === seat) return e; const { priv, ...rest } = e; void priv; return rest; });
 }
 
+/**
+ * Both fleets in full, for the end-of-match boards (index = seat). Only once the match is over:
+ * null before, so a view (and the online server's state) never carries the other fleet mid-match.
+ */
+export function finalBoards(m) {
+  if (!m.over) return null;
+  return m.players.map((p) => ({
+    captain: p.captain, power: p.power,
+    ships: p.ships.map((s) => ({ id: s.id, name: s.name, cells: s.cells.map((c) => [...c]), hp: [...s.hp], max: [...s.max], sunk: s.sunk, spawned: s.spawned })),
+    decoy: p.decoy ? { cells: p.decoy.cells.map((c) => [...c]), popped: p.decoy.popped } : null,
+    mines: p.mines.map((c) => [...c]), incoming: [...p.incoming],
+  }));
+}
+
 /** Everything seat may know, and nothing more. The page and the AI only ever use this. */
 export function viewFor(m, seat) {
   const me = m.players[seat], foe = m.players[1 - seat];
@@ -659,5 +673,6 @@ export function viewFor(m, seat) {
       decoy: foe.decoy && foe.decoy.popped ? foe.decoy.cells.map((c) => [...c]) : null,
     },
     boss: m.boss ? { id: m.boss.id, tier: m.boss.tier, phase: m.boss.phase, pending: m.boss.pending ? { cells: m.boss.pending.cells.map((c) => [...c]), turns: m.boss.pending.turns } : null, next: m.boss.next, seat: m.boss.seat } : null,
+    final: finalBoards(m),
   };
 }

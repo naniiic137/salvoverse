@@ -44,7 +44,7 @@ export function cleanNick(raw) {
 }
 
 const int = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
-const TYPES = new Set(['hi', 'set', 'ready', 'fleet', 'fire', 'power', 'leave']);
+const TYPES = new Set(['hi', 'set', 'ready', 'fleet', 'fire', 'power', 'leave', 'aim']);
 const placeOk = (p) => p && typeof p === 'object' && int(p.x, 0, 40) && int(p.y, 0, 40) && int(p.r, 0, 3) && (p.f === 0 || p.f === 1);
 
 /** A custom fleet sent by the host: known, non-boss ship ids, 1–12 of them. */
@@ -77,6 +77,12 @@ export function parse(raw) {
     case 'fire': if (!int(m.x, 0, 40) || !int(m.y, 0, 40)) return bad; return { ok: true, msg: { t: 'fire', x: m.x, y: m.y } };
     case 'power': if (!int(m.x, 0, 40) || !int(m.y, 0, 40) || !int(m.r, 0, 1)) return bad; return { ok: true, msg: { t: 'power', x: m.x, y: m.y, r: m.r } };
     case 'leave': return { ok: true, msg: { t: 'leave' } };
+    case 'aim': {
+      // where the sender points on the other side's grid: a cell index (or null), and a power's area (cell indexes)
+      if (m.cell !== null && !int(m.cell, 0, 40 * 40 - 1)) return bad;
+      if (m.area !== undefined && (!Array.isArray(m.area) || m.area.length > 40 || !m.area.every((i) => int(i, 0, 40 * 40 - 1)))) return bad;
+      return { ok: true, msg: { t: 'aim', cell: m.cell, ...(m.area && m.cell !== null ? { area: [...new Set(m.area)] } : {}) } };
+    }
     default: return bad;
   }
 }
@@ -156,7 +162,11 @@ function free(room, seat, now) {
   const out = [], other = 1 - seat, playing = room.phase === 'setup' || room.phase === 'battle';
   room.seats[seat] = null;
   if (room.seats[other]) {
-    if (playing && room.phase === 'battle') room.wins[other]++;
+    if (playing && room.phase === 'battle') {
+      room.wins[other]++;
+      // the match ends here: the one who stayed wins and gets the final state (both fleets, see finalBoards)
+      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other)); }
+    }
     out.push({ to: other, msg: { t: 'left', match: playing } });
     room.host = other;
     room.seats[other].ready = false; room.seats[other].setup = null;
@@ -240,6 +250,17 @@ export function message(room, seat, msg, now, makeSeed) {
       }
       return { out, save: true };
     }
+    case 'aim': {
+      // relayed to the other seat only, during a battle, never stored, never echoed back
+      if (room.phase !== 'battle' || !room.match || !here(them)) return none;
+      const n = room.match.w * room.match.h;
+      if (msg.cell !== null && msg.cell >= n) return none;
+      if (msg.area && msg.area.some((i) => i >= n)) return none;
+      return { out: [{ to: other, msg: { t: 'aim', cell: msg.cell, ...(msg.area ? { area: msg.area } : {}) } }], save: false };
+    }
     default: return none;
   }
 }
+
+/** Aim updates have their own small budget (10 a second), apart from moves, so pointing never costs a shot. */
+export const createAimLimiter = () => createLimiter({ rate: 10, burst: 12, strikes: 400 });

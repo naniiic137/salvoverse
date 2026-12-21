@@ -20,6 +20,7 @@ export class Room extends DurableObject {
     super(ctx, env);
     this.room = undefined; // the room, kept in memory while the object is awake (storage has it too)
     this.limits = new Map(); // socket id → its rate limiter (forgotten when the object sleeps: that's fine)
+    this.aimLimits = new Map(); // socket id → its budget for aim updates
     // pings are answered without waking the object
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
   }
@@ -64,7 +65,14 @@ export class Room extends DurableObject {
     let lim = this.limits.get(att.sid);
     if (!lim) { lim = R.createLimiter(); this.limits.set(att.sid, lim); }
     const p = R.parse(raw);
-    const verdict = lim.take(Date.now(), p.ok ? 1 : 5); // a broken message costs more
+    let verdict;
+    if (p.ok && p.msg.t === 'aim') {
+      // pointing has its own budget; too many are simply dropped
+      let al = this.aimLimits.get(att.sid);
+      if (!al) { al = R.createAimLimiter(); this.aimLimits.set(att.sid, al); }
+      verdict = al.take(Date.now());
+      if (verdict === 'close') verdict = lim.take(Date.now(), 5);
+    } else verdict = lim.take(Date.now(), p.ok ? 1 : 5); // a broken message costs more
     if (verdict === 'close') { try { ws.close(1008, 'too many messages'); } catch { /* gone */ } return; }
     if (verdict === 'drop' || !p.ok) return;
     const room = await this.load();
@@ -78,7 +86,7 @@ export class Room extends DurableObject {
   }
   async gone(ws) {
     const att = ws.deserializeAttachment();
-    this.limits.delete(att?.sid);
+    this.limits.delete(att?.sid); this.aimLimits.delete(att?.sid);
     const room = await this.load();
     if (!att || !room || room.seats[att.seat]?.sid !== att.sid) return; // replaced, or already left
     this.deliver(R.drop(room, att.seat, Date.now()));

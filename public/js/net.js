@@ -80,3 +80,35 @@ export function createLink({ base, on, WS = globalThis.WebSocket, now = () => Da
     get code() { return code; },
   };
 }
+
+// ---------- invite links: https://<site>/#join=ABCDE (a fragment, so the code never reaches any server's logs) ----------
+/** The invite link for a room, on the site the game came from. */
+export function inviteLink(code, loc = globalThis.location) {
+  // the game's own address (no other site is ever named in the code)
+  const base = loc?.origin && loc.origin !== 'null' ? `${loc.origin}${loc.pathname || '/'}` : String(loc?.href || '').split('#')[0];
+  return `${base}#join=${cleanCode(code)}`;
+}
+/** The room code in an opened link's fragment (#join=ABCDE, or the older #room=ABCDE), or '' when there is none. */
+export function parseInvite(hash = '') {
+  const m = /^#(?:join|room)=([^&]*)/i.exec(String(hash));
+  const raw = m ? m[1] : '';
+  const code = /^[A-Za-z0-9]{5}$/.test(raw) ? cleanCode(raw) : '';
+  return isCode(code) ? code : '';
+}
+
+// ---------- your seat, kept for this tab only (a refresh rejoins it within the server's grace time) ----------
+const SEAT_KEY = 'salvoverse.seat';
+const SEAT_MAX_MS = 30 * 60 * 1000;
+export function keepSeat(code, token, store = globalThis.sessionStorage, now = Date.now()) {
+  if (!isCode(code) || !/^[0-9a-f]{24}$/.test(token || '')) return;
+  try { store.setItem(SEAT_KEY, JSON.stringify({ code, token, at: now })); } catch { /* private mode: no rejoin */ }
+}
+/** The kept seat → { code, token }, or null (none, broken, or too old). */
+export function keptSeat(store = globalThis.sessionStorage, now = Date.now()) {
+  try {
+    const s = JSON.parse(store.getItem(SEAT_KEY) || 'null');
+    if (!s || !isCode(s.code) || !/^[0-9a-f]{24}$/.test(s.token || '') || !(now - s.at < SEAT_MAX_MS)) return null;
+    return { code: s.code, token: s.token };
+  } catch { return null; }
+}
+export function forgetSeat(store = globalThis.sessionStorage) { try { store.removeItem(SEAT_KEY); } catch { /* nothing kept */ } }

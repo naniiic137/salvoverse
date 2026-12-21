@@ -4,7 +4,7 @@
 import { WORLDS, worldById } from './data/worlds.js';
 import { captainsOf } from './data/captains.js';
 import { BOSS_BY_WORLD } from './data/bosses.js';
-import { fleetFor, makeGrid, autoPlace, makeRng, viewFor } from './rules.js';
+import { fleetFor, makeGrid, autoPlace, makeRng, viewFor, createMatch, act, finalBoards } from './rules.js';
 import { aiNext } from './ai.js';
 
 export function runDemo(name, api) {
@@ -12,7 +12,7 @@ export function runDemo(name, api) {
   const w = worldById(q.get('world') || '') || WORLDS[2];
   const turns = Number(q.get('turns') || 14);
   if (q.get('theme')) { api.S.theme = q.get('theme'); document.documentElement.dataset.theme = q.get('theme'); }
-  api.S.aiSpeed = 0; api.S.anim = 'less';
+  api.S.aiSpeed = 0; api.S.anim = 'less'; api.S.keepMatches = false; // made-up scenes are never kept for a refresh
   const caps = captainsOf(w.id);
   const rules = { shots: 1, extra: false, powers: true, charge: 'fast', touch: true, hazards: true, first: 0 };
   const rng = makeRng(42);
@@ -50,11 +50,48 @@ export function runDemo(name, api) {
       break;
     }
     case 'result': api.resultScreen({ won: true, stats: { shots: [31, 40], hits: [17, 12], powers: [2, 1] }, seats: [caps[0].id, `boss-${BOSS_BY_WORLD[w.id].id}`], got: { captains: captainsOf('kelpmarrow').map((c) => c.id), world: 'gullspire' }, tier: 2, next: ['Next world', () => {}], again: () => {}, back: api.titleScreen }); break;
+    case 'final': {
+      // a made-up match played out by two bots in a blink, then the result screen with the final boards
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1), g = makeGrid(w);
+      const m = createMatch({ world: w.id, fleets: [f0, f1], captains: [caps[0].id, caps[caps.length - 1].id], places: [autoPlace(g, f0, rng), autoPlace(g, f1, rng)], rules, seed: 9 });
+      const stats = { shots: [0, 0], hits: [0, 0], powers: [0, 0] };
+      for (let k = 0; k < 600 && !m.over; k++) { const s = m.turn, a = aiNext(viewFor(m, s), s ? 'easy' : 'hard', rng); const r = act(m, s, a); if (a.t === 'fire') { stats.shots[s]++; if (r.events?.some((e) => e.k === 'shot' && e.res !== 'miss')) stats.hits[s]++; } else stats.powers[s]++; }
+      api.setEndBoards({ world: w, seat: 0, names: [caps[0].name, caps[caps.length - 1].name], hotseat: false, stats, mode: 'quick', get: () => finalBoards(m) });
+      api.resultScreen({ won: m.winner === 0, stats, seats: [caps[0].id, caps[caps.length - 1].id], again: () => {}, back: api.titleScreen });
+      break;
+    }
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;
     case 'quick': api.setupScreen('quick'); break;
+    case 'practice': api.practiceStart(); break;
+    case 'cheats': {
+      // straight into a practice battle with the cheat panel open
+      api.P.practice = { world: w.id, xray: true, charge: true };
+      api.practiceStart();
+      setTimeout(() => { document.querySelector('.row.sticky .btn')?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
+      break;
+    }
+    case 'tutorial': api.tutorialStart(api.titleScreen); break;
+    case 'aim': {
+      // what the other player's live aim looks like on Your fleet (made-up pointer moves, nothing is sent)
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1);
+      const s = api.startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[caps.length - 1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      api.S.hints = false;
+      const gw = w.grid[0].length;
+      let k = 0;
+      const tick = () => { s.battleApi.showAim({ t: 'aim', cell: 3 * gw + 2 + (k % 3), area: q.get('area') ? [3 * gw + 2, 3 * gw + 3, 4 * gw + 2, 4 * gw + 3] : undefined }); k++; setTimeout(tick, 400); };
+      setTimeout(tick, 300);
+      break;
+    }
+    case 'talk': api.titleScreen(); setTimeout(() => api.say('ottoline', ['Ahoy! I\'m Ottoline. Let\'s sink a few boats together.']), 200); break;
+    case 'legend': {
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1);
+      api.startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[caps.length - 1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      setTimeout(() => { document.querySelector('.modal-back .btn')?.click(); document.querySelector('.bar .btn:last-child')?.click(); }, 900);
+      break;
+    }
     case 'flow-quick': case 'flow-hotseat': {
       // clicks through the real screens the way a player would
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));

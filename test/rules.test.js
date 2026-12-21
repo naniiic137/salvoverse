@@ -150,7 +150,7 @@ test('charge and rest: fire to charge, a full bar lets you use it once, then it 
   actFire(m, 0, 0, 0); // a hit: +2
   assert.equal(m.players[0].charge, 2);
   passTurn(m, 0);
-  m.players[0].charge = 5;
+  m.players[0].charge = 11; // Fishfinder's cost
   assert.equal(R.canPower(m, 0), true);
   R.act(m, 0, { t: 'power', x: 5, y: 5, r: 0 });
   assert.equal(m.players[0].charge, 0);
@@ -165,8 +165,8 @@ test('charge and rest: fire to charge, a full bar lets you use it once, then it 
   const off = charged(['fishfinder', null], { powers: false });
   assert.equal(R.canPower(off, 0), false);
   // charge speed
-  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'fast' } }), 0).me.need, 3);
-  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'slow' } }), 0).me.need, 8);
+  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'fast' } }), 0).me.need, 6);
+  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'slow' } }), 0).me.need, 17);
 });
 
 test('reveal: a 3×3 look marks ship and empty cells, fires nothing', () => {
@@ -332,4 +332,20 @@ test('fleetFor: own faction fleet, a guest gets the world\'s side, a custom flee
 test('rules are cleaned', () => {
   assert.deepEqual(R.cleanRules({ shots: 9, extra: 'yes', charge: 'warp', first: 3 }), R.DEFAULT_RULES);
   assert.equal(R.cleanRules({ shots: 'fleet' }).shots, 'fleet');
+});
+
+test('final boards exist only once the match is over, with every ship, mine and shot', () => {
+  const m = smallMatch({ powers: [null, 'lobsterpots'] });
+  assert.equal(R.finalBoards(m), null);
+  assert.equal(R.viewFor(m, 0).final, null);
+  assert.equal(R.viewFor(m, 1).final, null);
+  for (const [x, y] of CELLS) { if (m.over) break; actFire(m, 0, x, y); passTurn(m, 0); }
+  assert.ok(m.over);
+  const f = R.viewFor(m, 0).final;
+  assert.equal(f.length, 2);
+  assert.ok(f[1].ships.every((s) => s.sunk), 'the loser: every ship a wreck');
+  assert.ok(f[0].ships.some((s) => !s.sunk), 'the winner: ships never found are there too');
+  assert.equal(f[0].ships.length, FLEET.length);
+  assert.ok(f[0].incoming.some((k) => k === K.MISS), 'their misses on my waters are kept');
+  assert.deepEqual(R.viewFor(m, 1).final, f, 'both sides see the same final boards');
 });

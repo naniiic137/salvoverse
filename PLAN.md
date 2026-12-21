@@ -1,6 +1,8 @@
 # Salvoverse: the plan
 
-> **Status (21/12/2026): version 0.1.0 is built and tested on the PC. Not published yet** (see section 8 for what the release needs).
+> **Status (21/12/2026): version 0.2.0 (the "cozy pixel adventure" redesign, branch `redesign`) is built and tested on the PC. Not published yet** (see section 8 for what the release needs).
+>
+> **0.2 in short:** a drawn pixel UI kit (`js/kit.js`: wooden/brass 9-slice frames, chunky buttons with a ▶ cursor, a 5×7 bitmap font, pixel icons, the captain's RPG text box, power cards with animated diagrams, segmented meters, key caps), layered pixel scenes per world (`js/scenes.js`: lively on the title and map, calm and dimmed in battle; Background motion Still / Gentle / Lively), an illustrated world map with a sailing ship marker, new top-down ship art (`js/shipart.js`: hulls with decks, masts, cabins; subs, rockets, saucers, golems, creatures with eyes; damage, smoke, wrecks), big captains beside their grids (enemy left, you right) who cheer, flinch and get angry, a calm Speed (each shot: aim → splash/blast → a word over the cell → a log line; the computer's turn is announced and its crosshair shown on your grid), plain-word power cards and results (`js/explain.js`), hazards explained on first sight plus a legend (? button), a guided tutorial, one new idea per early world, Practice (a sandbox with a cheat panel, `js/practice.js`), and smarter bots (shape-aware probability map, smart powers, placement that learns where you shoot).
 
 ## 1. What it is
 
@@ -47,16 +49,24 @@ A pixel-art, turn-based fleet-hunting game: both sides hide a fleet on a grid an
   Mechanics: reveal (3×3, line, row, diamond), fire (plus, X, 2×2, ring, line of 3/5, every other cell of a row), torpedo (runs from the edge to the first thing), count (unhit ship cells in a row/column), chain (spark jumps to touching ship cells), warp (through cloaks and armour), random shots, extra shots, decoy hull, repair, cloak (2 enemy turns), mines (a shot on one ends that turn).
 - **Bosses:** sink the flagship to win (armoured cells take 2 hits; the escorts guard it but need not be sunk), regrowing cells (never while you hit the flagship the turn before), hatching small ships (up to 4), moving an untouched escort in phase 2, phase 2 at half flagship damage (+1 shot a turn), and a big power announced a turn ahead with its target cells marked red on your grid.
 - **Boss tiers:** each boss win raises the tier (when scaling is on). Higher tiers: smarter AI (a step every 4 tiers), more escorts (the boss's smallest kind), a faster big power, faster healing/hatching, armoured escort bows from tier 4, and only on the Gauntlet's later laps +1 shot (tier 16) / +2 (tier 26). Balance checked by simulation (21/12): a checkerboard-and-chase player beats most campaign bosses at their campaign tier 60–100% of the time (Glasswater, Nebula and Halo are the hard ones: 10–45%), a probability-map player 50–100%. Gauntlet: boss after boss, one tier up each, a new hit-marker style every 3 bosses.
-- **AI:** easy (random + some chasing), normal (hunt on a checkerboard, chase hits), hard (probability map over every way the remaining ships can still lie), brutal (map + checkerboard hunting + always uses powers well). The AI and the bosses only ever read `viewFor()`: what they learned by firing. Tested: two different hidden fleets with the same knowledge get the same move.
+- **AI:** easy (random + some chasing), normal (checkerboard spaced by the smallest ship left, then follows lines of hits), hard (probability map over every placement of every remaining shape in every rotation and flip, respecting holes, rocks, wrap, gap rule, armour, scans and counts; chases with the placements through the open hits; good power use, a little "human"), brutal (best cell always, sampled whole-fleet chase, parity, currents/wells bonus, best power use). Hard and brutal also place their fleet away from where you shot in earlier games this session (`aiPlace` / `recordShots`). The AI and the bosses only ever read `viewFor()`: what they learned by firing. Tested: two different hidden fleets with the same knowledge get the same move.
 
 ### Settings (FULL CONTROL)
 
-Game: sound, volume, vibration, theme (device/dark/light), animations (full/less/off), animation speed, hit marker style (colour-blind safe default, 7 more unlock in the Gauntlet), grid labels, bigger text, moving backdrop, confirm shots, computer speed, swipe between grids, show my fleet on their turn, controller rumble, hide screen (same device), only this world's captains (campaign, on by default), campaign difficulty (easier / planned / harder), unlock everything, boss fights (every world / every 2nd / last only / never), bosses get harder, starting tier, boss phases, boss warnings, wipe progress.
+Game: sound, volume, vibration, theme (device/dark/light), animations (full/less/off), animation speed, hit marker style (colour-blind safe default, 7 more unlock in the Gauntlet), grid labels, bigger text, background motion (still/gentle/lively), screen filter (scan lines), big captains in battle, Speed (calm default/normal/fast), confirm shots, computer speed, hints, offer the tutorial, text speed, controls bar, swipe between grids, show my fleet on their turn, controller rumble, hide screen (same device), only this world's captains (campaign, on by default), campaign difficulty (easier / planned / harder), unlock everything, boss fights (every world / every 2nd / last only / never), bosses get harder, starting tier, boss phases, boss warnings, wipe progress.
 Rules per mode (campaign, quick, same device, online, gauntlet each keep their own): shots a turn, extra shot on hit, captain powers, power charge, ships may touch, world hazards, who starts; Quick: computer level; Quick / Same device / Online: faction fleet or "my fleet" from the fleet editor.
 
 ### Controls
 
 Touch / mouse: tap. Phone: one grid at a time, tabs or swipe to switch, 44 px+ targets. Keyboard: arrows, Enter/Space fire, P power, R turn, Tab switch grid, Esc pause / back, placement R rotate, F flip, A auto, N next ship. Controller: d-pad / stick, A fire, X power, Y turn, LB/RB switch grid, Start pause, B back; menus move with the d-pad.
+
+### Added in the 0.2 test round (21/12)
+
+- **Final boards** on every result screen (`finalView` in main.js, `finalBoards()` in rules.js): both grids, every ship (sunk = wreck, still afloat = gold glow), all shots, mines, decoys, a summary per side. `viewFor()` carries `final` only when the match is over, so the room server sends the other fleet only then; when a player leaves mid-battle, the one who stays wins and gets that final state.
+- **Matches survive a refresh** (Settings › Keep matches after a refresh, on): local matches (campaign, boss, Gauntlet, quick, same device, practice; not the tutorial) are saved to `salvoverse.match` after every shot and offered back at start (Continue / New game). Online keeps the room code and seat token in sessionStorage (this tab only) and rejoins by itself.
+- **Invite links:** `https://<site>/#join=CODE` (a fragment: the code never reaches a server log), a big Share invite link button (share sheet on phones, copy on PCs), the link in a box, and a QR code drawn in code (`js/qr.js`).
+- **Power balance** (21/12, simulation: hard vs hard, every power against every other on 4 worlds, both seats, 26,628 games): attack and scan powers cost more (e.g. Fishfinder 5→11, Event Horizon 7→16, Prism Glimpse 6→15), cloaks 5/2→2/1, Warp Shot 3→1, Arc Relay 6→4, mines and Lens Count 1, repairs 2. 26 powers now win 45–57% against the field (before 12–83%). Still out (need a rule change, owner to decide): decoys ~12–15% (a fake hit charges the attacker), mines ~18% (ending a 1-shot turn costs little), repairs (cost 1 ≈ 69%, cost 2 ≈ 30%), Lens Count ~38%; at the normal bot level reveal powers come out low and fire powers high.
+- The tutorial's scripted opponent stops aiming at your ships once half of them are down, so a learner always wins (real bots never see your fleet).
 
 ## 3. Online 1v1 (rooms/)
 
@@ -77,7 +87,11 @@ public/            the whole game (served as it is)
   js/ai.js         the computer captains
   js/boss.js       boss tiers, the Gauntlet, rewards
   js/board.js      one grid on screen (canvas): markers, aiming, animations, taps and swipes
-  js/sprites.js    all art in code: chibi captains, ships/creatures, world backdrops
+  js/sprites.js    the chibi captains (pixel buffers) and colour helpers
+  js/shipart.js    ships and creatures on the grid   js/scenes.js  layered world scenes
+  js/kit.js        the pixel UI kit (frames, buttons, font, icons, text box, power cards, meters)
+  js/explain.js    every explanation: power cards, hazards, tutorial steps, results
+  js/practice.js   Practice and its cheat panel   js/aim.js  online live aim (throttle, glide, fade)
   js/settings.js   every setting + per-mode rules, with descriptions
   js/progress.js   campaign progress, unlocks, saved fleet (localStorage, try/catch)
   js/audio.js      WebAudio blips   js/ui.js  small helpers + controller   js/net.js  online link
