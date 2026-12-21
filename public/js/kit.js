@@ -297,14 +297,14 @@ export function meterEl(cls = '') {
  * A power card: icon, name, family, one sentence, the diagram, the small print.
  * compact: for buttons and lists. The battle updates it with card._update(info).
  */
-export function powerCard(pid, { compact = false, cell = compact ? 7 : 10, boss = false } = {}) {
+export function powerCard(pid, { compact = false, cell = compact ? 7 : 10, boss = false, need = null } = {}) {
   const pw = powerById(pid);
   if (!pw) return h('div.pcard.none', {}, h('b', { text: 'No power' }));
   const info = MECH_INFO[pw.mech];
   const el = h(`div.pcard${compact ? '.compact' : ''}${boss ? '.boss' : ''}`, {},
     h('div.ph', {}, icon(info.icon, 'big'), h('div.pn', {}, h('b', { text: pw.name }), h('small.kind', { text: boss ? 'Boss power' : info.kind }))),
     h('div.pb', {}, diagramCanvas(pw, cell), h('p.ps', { text: powerSentence(pw) })),
-    compact ? null : h('p.how', { text: powerHow(pw) }),
+    compact ? null : h('p.how', { text: powerHow(pw, { need }) }),
   );
   el.title = `${pw.name}: ${powerSentence(pw)}`;
   return el;

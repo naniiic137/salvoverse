@@ -35,28 +35,31 @@ export function powerSentence(pw) {
   switch (pw.mech) {
     case 'reveal': return `Peek at ${pat} of enemy waters: ship parts there light up. Nothing is fired.`;
     case 'fire': return `Fire at ${pat} at once.`;
-    case 'torpedo': return 'A torpedo runs along a row from the left edge and hits the first ship part in its way.';
-    case 'count': return 'Tells you how many unhit ship parts hide in a whole row.';
+    case 'torpedo': return 'A torpedo runs along a row from the left edge (or down a column from the top) and strikes the first thing in its way. Rocks stop it.';
+    case 'count': return 'Tells you how many ship parts are still afloat in a whole row (a cloaked ship is not counted).';
     case 'chain': return `Fire one shot; if it hits, a spark jumps to up to ${pw.n} touching ship parts.`;
     case 'warp': return 'One shot that passes through cloaks and breaks armour in one go.';
-    case 'random': return `Fires ${pw.n} shots at random cells you have not tried yet.`;
+    case 'random': return `Fires ${pw.n} shots at random cells you have not tried or scanned yet.`;
     case 'double': return `Gives you ${pw.n} extra shots this turn.`;
-    case 'decoy': return 'Puts a fake 2-cell ship in your waters to waste enemy shots.';
+    case 'decoy': return 'Puts a fake 2-cell ship somewhere in your waters to waste enemy shots (one at a time; scans see it as real).';
     case 'repair': return 'Mends the newest hole in your most damaged ship.';
-    case 'veil': return 'Hides your biggest ship for 2 enemy turns: their shots bounce off it.';
-    case 'mines': return `Hides ${pw.n} mines in your waters: an enemy shot on one ends their turn.`;
+    case 'veil': return 'Hides your biggest ship for 2 enemy turns: shots bounce off it and scans miss it. Only a warp shot gets through.';
+    case 'mines': return `Hides ${pw.n} mines at random spots in your waters: an enemy shot on one ends their turn.`;
     default: return pw.desc || 'A special move.';
   }
 }
 /** The small print under the sentence: how to use it. */
-export function powerHow(pw) {
+export function powerHow(pw, { need = null } = {}) {
   if (!pw) return '';
+  // a boss aims its own big power: there is nothing to tap
+  if (pw.boss) return 'The boss aims it itself. Red squares on your grid show where it lands, a turn ahead.';
   const parts = [needsTarget(pw) ? 'Tap it, then pick a cell in enemy waters (the lit cells show what it covers).' : 'Works the moment you tap it.'];
-  if (pw.rot) parts.push('Turn (R) switches row and column.');
-  if (!pw.boss) parts.push(`Needs ${pw.cost} charge, then rests ${pw.cool} turn${pw.cool === 1 ? '' : 's'}.`);
+  if (pw.rot) parts.push('Turn switches row and column (R key, Y on a controller).');
+  // need: the real charge this match needs (Charge speed changes it); cool 1 = charging again from the next turn
+  parts.push(`Needs ${need || pw.cost} charge. ${pw.cool > 1 ? 'No charging until after your next turn.' : 'Charging starts again next turn.'}`);
   return parts.join(' ');
 }
-export const CHARGE_RULE = 'Charge: +1 for every shot you fire, +1 more when it hits, +1 when you are hit.';
+export const CHARGE_RULE = "Charge: +1 for each normal shot you fire, +1 more if it hits, +1 each time one of your ships is hit. Power shots don't charge it, and nothing charges while it rests. Using a power doesn't use up your shot.";
 
 /**
  * A tiny animated diagram of the cells a power touches. → { w, h, frames: [[[x, y, mark], ...], ...] }.

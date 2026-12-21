@@ -380,7 +380,7 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
   const traits = [
     `Sink the flagship to win: ${shipById(b.flagship).name} (${shipById(b.flagship).size} cells, ${(shipById(b.flagship).armor || []).length} armoured)`,
     `${setup.fleet.length - 1} escorts guard it${setup.armorExtra ? ' (each with an armoured bow)' : ''}`,
-    `${powerById(setup.power).name} every ${setup.every} turns (warned ${setup.warn} turn ahead)`,
+    `${powerById(setup.power).name} lands every ${setup.every + setup.warn} turns (red squares warn you ${setup.warn} turn${setup.warn === 1 ? '' : 's'} ahead)`,
     setup.regen ? `Heals a cell every ${setup.regen} turns, unless you hit the flagship the turn before` : null,
     setup.spawn ? `Hatches ${shipById(setup.spawn).name} every ${setup.spawnEvery} turns` : null,
     setup.move ? 'Moves a ship in phase 2' : null,
@@ -756,8 +756,8 @@ function battleScreen(session) {
   const meMeter = meterEl('big'), foeMeter = meterEl('big.foe');
   const pwBtn = h('button.btn.pwbtn', { type: 'button', on: { click: () => powerTap() } });
   const foeInfo = h('button.btn.ghost.pwbtn.foeinfo', { type: 'button', on: { click: () => showPower(false) } });
-  const meCap = h('div.bigcap.me', {}, h('div.namep', {}, meName, h('span.side2', { text: session.mode === 'hotseat' ? 'Looking now' : 'You · Your fleet' })), meSpr, h('div.powbox', {}, pwBtn));
-  const foeCap = h('div.bigcap.foe', {}, h('div.namep', {}, foeName, h('span.side2', { text: foeBossId ? 'Boss · Enemy waters' : 'Enemy · Enemy waters' })), foeSpr, h('div.powbox', {}, foeInfo));
+  const meCap = h('div.bigcap.me', {}, h('div.namep', {}, meName, h('span.side2', { text: session.mode === 'hotseat' ? 'Looking now' : 'You' })), meSpr, h('div.powbox', {}, pwBtn));
+  const foeCap = h('div.bigcap.foe', {}, h('div.namep', {}, foeName, h('span.side2', { text: foeBossId ? 'Boss' : 'Enemy captain' })), foeSpr, h('div.powbox', {}, foeInfo));
 
   // ----- top bar -----
   const turnBox = h('div.turnline');
@@ -829,7 +829,10 @@ function battleScreen(session) {
     fireBtn.disabled = !myTurn() || !armed;
     fireBtn.querySelector('.lab2').lastChild.textContent = powerMode ? `Use ${pw?.name || 'power'}` : 'Fire!';
     aimBar.hidden = !powerMode;
-    if (powerMode) aimText.textContent = `${pw.name}: ${powerSentence(pw)} Pick a cell in Enemy waters${pw.rot ? ' · Turn (R) switches row/column' : ''} · Esc cancels.`;
+    el.classList.toggle('aiming', powerMode);
+    if (powerMode) aimText.textContent = isPhone()
+      ? `${pw.name}: ${powerSentence(pw)} Tap a cell, then tap it again to use it${pw.rot ? ' · Turn switches row/column' : ''}.`
+      : `${pw.name}: ${powerSentence(pw)} Pick a cell in Enemy waters${pw.rot ? ' · Turn (R) switches row/column' : ''} · Esc cancels.`;
     const fl = (box, list) => box.replaceChildren(...list.map((s) => h(`span.fs${s.sunk ? '.sunk' : ''}`, { title: `${s.name}${s.sunk ? ' (sunk)' : ''}` }, shipPic(s.id, isPhone() ? 7 : 9))));
     fl(foeFleet, vv.foe.fleet);
     fl(myFleet, vv.me.ships);
@@ -901,7 +904,7 @@ function battleScreen(session) {
     if (!pid) return;
     const ci = !mineSide && vv.boss ? null : chargeInfo(side, vv.rules, perTurn());
     const m = modal(h('div.pause', {}, h('h2', {}, h(`span.plate${mineSide ? '.teal' : '.red'}`, { text: mineSide ? 'Your power' : `${foeName.textContent}'s power` })),
-      powerCard(pid, { boss: !mineSide && !!vv.boss }), ci ? h('p', { text: ci.text }) : null, h('p.chargerule', { text: CHARGE_RULE }),
+      powerCard(pid, { boss: !mineSide && !!vv.boss, need: ci ? side.need : null }), ci ? h('p', { text: ci.text }) : null, ci ? h('p.chargerule', { text: CHARGE_RULE }) : null,
       btn('Got it', () => m.close(), 'gold')));
   }
 
