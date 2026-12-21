@@ -1714,7 +1714,16 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
       else if (r.phase === 'over' && session && cur.name === 'battle') { /* the battle screen shows the end, then results */ }
       else if (cur.name === 'lobby') lobby();
     }
-    function lobby() { lobbyScreen(room.meta, link, () => { net?.close(); onlineScreen(); }); }
+    let rulesSent = false;
+    function lobby() {
+      // a new room starts with the server's plain rules: the host's own saved Online rules go to it once, straight away
+      if (room.meta.host && !rulesSent) {
+        rulesSent = true;
+        const mine = rulesFor('online'), f = mine.fleet;
+        link.send({ t: 'set', world: room.meta.world, rules: mine, fleet: f === 'mine' ? (P.fleet.length ? P.fleet : null) : worldById(f) ? worldById(f).factions[0].fleet : null });
+      }
+      lobbyScreen(room.meta, link, () => { net?.close(); onlineScreen(); });
+    }
     function setup() {
       const r = room.meta, rules = r.rules, w = matchWorld(worldById(r.world), rules);
       captainScreen({ world: worldById(r.world), mode: 'online', title: 'Pick your captain', onBack: () => { net?.close(); onlineScreen(); }, onPick: (cap) => {

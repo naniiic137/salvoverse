@@ -494,7 +494,6 @@ canvas.grid:focus { outline: none; }
 .rib small { font: 400 20px/1 var(--mono); color: #fff4dc; text-shadow: 1px 1px 0 #24140c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a long captain name ("Captain Blackgull's turn") wraps onto a second line rather than being cut */
 .rib b, .rib small { white-space: normal; overflow: visible; text-overflow: clip; }
-@media (max-width: 759px) { .rib b { font-size: 14px; letter-spacing: 1px; } }
 .rib.gold b { color: #2a1806; text-shadow: 1px 1px 0 #fff0b8; } .rib.gold small { color: #3a2010; text-shadow: none; }
 .rib .shots { margin-left: 4px; }
 @keyframes ribin { from { transform: translateY(-14px); opacity: 0; } }
@@ -741,7 +740,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .bar { min-height: 52px; }
   .rib { min-height: 46px; padding: 0 12px; gap: 6px; border-width: 6px 10px; border-image-width: 6px 10px; }
   .rib .face { width: 30px; height: 26px; margin: -2px 0 -4px; border-width: 2px; }
-  .rib b { font-size: 11px; line-height: 1.3; letter-spacing: 1px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rib b { font-size: 11px; line-height: 1.3; letter-spacing: 0; white-space: normal; }
   .rib small { display: none; }
   .rib .shots i { width: 8px; height: 12px; }
   .worldpick { grid-template-columns: 1fr 1fr; }
