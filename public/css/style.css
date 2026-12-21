@@ -354,6 +354,8 @@ canvas.grid:focus { outline: none; }
 #toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; z-index: 70; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: calc(100% - 32px); text-align: center;
   border: 10px solid transparent; border-image: var(--sk-brass) 4 / 10px; background: #fff4dc; background-clip: padding-box; color: #3a2414; padding: 2px 8px; font-size: 21px; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* a captain is talking at the bottom: the toast moves to the top so they never overlap */
+body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)); }
 
 /* ---------- boss intro ---------- */
 .modal-back.boss { background: radial-gradient(circle at 50% 40%, rgba(120, 20, 20, 0.75), rgba(10, 2, 2, 0.92)); }
@@ -421,9 +423,12 @@ canvas.grid:focus { outline: none; }
 @media (max-width: 759px) {
   .screen { gap: 8px; }
   header.top h2 .plate { font-size: 11px; }
-  header.top .spacer { flex-basis: 46px; }
+  header.top .spacer { flex: 0 1 46px; min-width: 0; }
+  header.top h2 { min-width: 0; }
+  header.top h2 .plate { white-space: normal; text-align: center; line-height: 1.4; }
   .key, .ctlbar.keysonly { display: none; }
-  .screen.title { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; gap: 6px; }
+  .screen.title { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; gap: 6px; }
+  .menu .btn small { overflow-wrap: anywhere; }
   .title .hero { grid-column: 1; grid-row: 2; justify-self: center; flex-direction: row; align-items: flex-end; gap: 6px; }
   .title .hero .bubble { font-size: 17px; max-width: 170px; }
   .title .hero .bubble::after { left: auto; right: -9px; bottom: 40%; border-top-color: transparent; border-left-color: #24140c; }
@@ -433,13 +438,23 @@ canvas.grid:focus { outline: none; }
   .menu .btn small { font-size: 16px; }
   .mapwrap { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .worldside { max-height: 44vh; }
-  .capwrap, .placewrap { grid-template-columns: 1fr; }
+  .capwrap, .placewrap { grid-template-columns: minmax(0, 1fr); }
   .capdetail { position: static; order: -1; }
   .capdetail .stage3 { min-height: 0; }
   .capgrid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .placewrap .cv { min-height: 0; height: min(calc(86vw * var(--ar, 1)), 48vh); flex: none; }
-  .tray { grid-template-columns: repeat(3, 1fr); }
-  .tools { grid-template-columns: repeat(4, 1fr); }
+  .placewrap .cv { min-height: 0; height: min(calc(86vw * var(--ar, 1)), 42vh); flex: none; }
+  /* the grid, tray, tools and Ready! fit one phone screen: no scrolling while you place */
+  .place header.top { position: static; }
+  .placewrap { gap: 8px; }
+  .place .gridbox .gwhead, .place .side .who { display: none; }
+  .place .status { font-size: 17px; line-height: 1.1; min-height: 2.2em; }
+  .place .side { gap: 6px; }
+  .tray { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .tship small { overflow-wrap: anywhere; }
+  .tship { min-height: 52px; border-width: 6px; border-image-width: 6px; gap: 2px; padding: 2px 1px; }
+  .tship small { font-size: 15px; }
+  .row.go .btn { min-height: 50px; }
+  .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tools .btn { flex-direction: column; gap: 0; font-size: 9px; padding: 0; justify-content: center; }
   .bar { grid-template-columns: auto 1fr auto; }
   .turnline .plate { font-size: 11px; }
@@ -464,6 +479,8 @@ canvas.grid:focus { outline: none; }
   .tabs { display: flex; }
   .lower { grid-template-columns: 1fr; }
   .log { height: auto; flex: 1; min-height: 44px; }
+  .battle.aiming .log { display: none; }
+  .aimbar { font-size: 17px; padding: 2px 6px; }
   .banner { top: 30%; width: 92%; }
   .worldpick { grid-template-columns: 1fr 1fr; }
   .fitem { grid-template-columns: 96px 1fr 46px 26px 46px; gap: 4px; }
