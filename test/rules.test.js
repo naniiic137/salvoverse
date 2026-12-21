@@ -333,3 +333,19 @@ test('rules are cleaned', () => {
   assert.deepEqual(R.cleanRules({ shots: 9, extra: 'yes', charge: 'warp', first: 3 }), R.DEFAULT_RULES);
   assert.equal(R.cleanRules({ shots: 'fleet' }).shots, 'fleet');
 });
+
+test('final boards exist only once the match is over, with every ship, mine and shot', () => {
+  const m = smallMatch({ powers: [null, 'lobsterpots'] });
+  assert.equal(R.finalBoards(m), null);
+  assert.equal(R.viewFor(m, 0).final, null);
+  assert.equal(R.viewFor(m, 1).final, null);
+  for (const [x, y] of CELLS) { if (m.over) break; actFire(m, 0, x, y); passTurn(m, 0); }
+  assert.ok(m.over);
+  const f = R.viewFor(m, 0).final;
+  assert.equal(f.length, 2);
+  assert.ok(f[1].ships.every((s) => s.sunk), 'the loser: every ship a wreck');
+  assert.ok(f[0].ships.some((s) => !s.sunk), 'the winner: ships never found are there too');
+  assert.equal(f[0].ships.length, FLEET.length);
+  assert.ok(f[0].incoming.some((k) => k === K.MISS), 'their misses on my waters are kept');
+  assert.deepEqual(R.viewFor(m, 1).final, f, 'both sides see the same final boards');
+});

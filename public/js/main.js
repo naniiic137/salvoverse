@@ -6,7 +6,7 @@ import { CAPTAINS, captainById, captainsOf } from './data/captains.js';
 import { SHIPS, FLEET_SHIPS, shipById } from './data/ships.js';
 import { powerById } from './data/powers.js';
 import { BOSSES, BOSS_BY_WORLD, bossById } from './data/bosses.js';
-import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform } from './rules.js';
+import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, finalBoards, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform } from './rules.js';
 import { aiNext, aiPlace, recordShots, chooseShot } from './ai.js';
 import { createAimThrottle, createRemoteAim } from './aim.js';
 /** Where you shoot, game after game (this session only): the hard and brutal bots learn to hide elsewhere. */
@@ -727,6 +727,8 @@ function hideOverlay(title, sub, then) {
 }
 
 const LOGMAX = 60;
+/** The last battle, for the final boards on the result screen (set by battleScreen, used once by resultScreen). */
+let endBoards = null;
 /**
  * The battle: enemy captain and Enemy waters on the left, your fleet and you on the right.
  * Every shot gets a beat (aim, splash or blast, a word over the cell, a log line); the
@@ -852,7 +854,7 @@ function battleScreen(session) {
   function coachSay(trigger) {
     if (!coach) return;
     const step = coach.on(trigger);
-    if (step) say(TUTORIAL_MATCH.captain, step.lines);
+    if (step) say(TUTORIAL_MATCH.captain, isPhone() && step.phone ? step.phone : step.lines);
   }
 
   // ----- doing things -----
@@ -882,6 +884,8 @@ function battleScreen(session) {
   function doFire(cx, cy) { armed = null; sfx.fire(); send({ t: 'fire', x: cx, y: cy }); }
   function powerTap() {
     const vv = v();
+    // ready, but the last shot is still landing: say so instead of opening the card
+    if (vv.mine && vv.me.canPower && !locked && !myTurn() && !vv.over) { toast('One moment: the last shot is still landing.'); return; }
     if (!myTurn() || !vv.me.canPower) { showPower(true); return; }
     togglePower();
   }
@@ -1103,6 +1107,9 @@ function battleScreen(session) {
     if (showMe) meBoard.draw({ ...common, side: 'me', view: vv, warn: S.bossWarn && vv.boss?.pending ? vv.boss.pending.cells : null, remote: ra ? { ...ra, style: S.aimStyle, name: foeName.textContent.split(' ')[0] } : null });
   }
 
+  // the result screen that follows shows both fleets in full (local: from the match; online: the server's final state)
+  endBoards = { world, seat: session.seat || 0, names: session.names, hotseat: shared, stats, mode: session.mode,
+    get: () => (session.final ? finalBoards({ ...session.final(), over: true }) : (v().final || null)) };
   show('battle', el, { world, frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); aimTx?.stop(); x.leave?.(); } });
   cur.resize = fit;
   requestAnimationFrame(fit);
@@ -1131,6 +1138,40 @@ function legendSwatch(c, kind, world) {
 // =====================================================================
 // Results
 // =====================================================================
+/**
+ * The final boards: both grids with every ship shown (wrecks for the sunk, a gold glow for the never found),
+ * every shot, mines and decoys, and a short summary per side. fb: endBoards from the battle.
+ */
+function finalView(fb) {
+  const boards = fb.get();
+  if (!boards) return null;
+  const world = fb.world, order = fb.hotseat ? [0, 1] : [fb.seat, 1 - fb.seat];
+  const acc = (s) => (fb.stats.shots[s] ? Math.round((fb.stats.hits[s] / fb.stats.shots[s]) * 100) : 0);
+  const sides = order.map((seat) => {
+    const b = boards[seat];
+    const cv = h('canvas.grid'), board = createBoard(cv);
+    const lost = b.ships.filter((s) => s.sunk).length, left = b.ships.length - lost;
+    const label = fb.hotseat ? `P${seat + 1} · ${fb.names[seat]}` : seat === fb.seat ? `Your fleet` : `${fb.names[seat]}'s fleet`;
+    // shots at this fleet came from the other side
+    const by = 1 - seat;
+    const sum = `${fb.names[by].split(' ')[0]} fired ${fb.stats.shots[by]} · ${fb.stats.hits[by]} hits (${acc(by)}%) · ${fb.stats.powers[by]} power${fb.stats.powers[by] === 1 ? '' : 's'}`;
+    const view = { me: { ...b, ships: b.ships.map((s) => ({ ...s, cloaked: false })), cloak: null, notes: [] } };
+    const el = h('div.fboard', {}, h('div.gwhead', {}, h(`span.plate${seat === fb.seat && !fb.hotseat ? '.teal' : '.red'}`, { text: label })),
+      h('div.cv', {}, cv),
+      h('p.fsum2', { text: `${lost} sunk · ${left ? `${left} never found` : 'none left'}` }), h('p.fsum2', { text: sum }));
+    return { el, board, view };
+  });
+  const el = h('section.finals', { 'aria-label': 'Final boards: both fleets in full' }, h('h3', { text: 'Final boards' }),
+    h('p.hint', { text: 'Every ship, now in plain sight. Wrecks were sunk; a gold glow marks ships that were never found.' }),
+    h('div.fboards', {}, ...sides.map((s) => s.el)));
+  const g = makeGrid(world);
+  el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
+  return {
+    el,
+    fit: () => sides.forEach((s) => s.board.fit(world, S.labels)),
+    draw: (t) => sides.forEach((s) => s.board.draw({ side: 'me', t, view: s.view, reveal: true, markers: S.markers, anim: S.anim, speed: S.animSpeed })),
+  };
+}
 function resultScreen({ won, stats, seats, got = null, tier = null, next = null, again = null, back, hotseat = false, gauntlet = null, online = null }) {
   if (won === null) { back(); return; }
   const winner = hotseat ? stats.winner : won ? 0 : 1;
@@ -1145,6 +1186,8 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
   if (tier && won && S.bossScaling && !gauntlet) rewards.push(`Boss tier is now ${S.bossStartTier + P.tier}`);
   if (gauntlet !== null) rewards.push(won ? `Gauntlet: ${gauntlet} boss${gauntlet === 1 ? '' : 'es'} down (best ${P.gauntlet.best})` : `Run over after ${gauntlet} boss${gauntlet === 1 ? '' : 'es'} (best ${P.gauntlet.best})`);
   const good = won || hotseat;
+  const fb = endBoards; endBoards = null;
+  const finals = fb ? finalView(fb) : null;
   const el = h('div.screen.result', {},
     h('div.logo', {}, textCanvas(title, { s: isPhone() ? 5 : 8, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: null })),
     h('div.duo', {}, h(`div.side${winner === 0 ? '.won' : ''}`, {}, spr(seats[0], 0)), h('span.vs', { text: 'VS' }), h(`div.side${winner === 1 ? '.won' : ''}`, {}, spr(seats[1], 1))),
@@ -1155,10 +1198,14 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
         h('tr', {}, h('td', { text: 'Aim' }), h('td', { text: `${acc(0)}%` }), h('td', { text: `${acc(1)}%` })),
         h('tr', {}, h('td', { text: 'Powers' }), h('td', { text: stats.powers[0] }), h('td', { text: stats.powers[1] }))),
       rewards.length ? h('ul.rewards', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null),
-    h('div.row', {}, next ? btn(next[0], next[1], 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', again, next ? '' : 'gold') : null, btn(online ? 'Leave room' : 'Back', back, 'ghost')),
+    h('div.row', {}, next ? btn(next[0], next[1], 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', again, next ? '' : 'gold') : null,
+      finals ? btn(h('span.lab2', {}, icon('eye'), 'See the boards'), () => finals.el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 'teal') : null,
+      btn(online ? 'Leave room' : 'Back', back, 'ghost')),
+    finals?.el,
     ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Select', 'A']]),
   );
-  show('result', el, { frame: tickSprites });
+  show('result', el, { frame: (t) => { tickSprites(t); finals?.draw(t); } });
+  if (finals) { cur.resize = finals.fit; requestAnimationFrame(finals.fit); }
 }
 
 // =====================================================================
@@ -1278,14 +1325,21 @@ function tutorialStart(then) {
     placeScreen.coach = null;
     // a gentle first opponent: plain shots only (no mines or tricks while you learn)
     // (it fires at random cells it has not tried and never chases, so a first battle is a win to learn from)
+    // A learner must be able to win: once only one of your ships is still afloat, this scripted
+    // opponent (the tutorial only, never a real bot) keeps its shots off it. Real bots never see your fleet.
+    let sess = null;
+    const spare = () => {
+      const mine = sess?.final?.()?.players[0].ships.filter((s) => !s.sunk) || [];
+      return mine.length === 1 ? new Set(mine[0].cells.map(([x, y]) => `${x},${y}`)) : new Set();
+    };
     const extras = { aiAct: (v, seat, r) => {
-      const free = [];
-      v.me.board.forEach((k, i) => { const x = i % v.w, y = Math.floor(i / v.w); if (canFireAt(k) && isOpen(makeGrid(w), x, y)) free.push([x, y]); });
+      const free = [], keepOff = spare();
+      v.me.board.forEach((k, i) => { const x = i % v.w, y = Math.floor(i / v.w); if (canFireAt(k) && isOpen(makeGrid(w), x, y) && !keepOff.has(`${x},${y}`)) free.push([x, y]); });
       if (!free.length) { const c = chooseShot(v, 'easy', r); return c ? { t: 'fire', x: c[0], y: c[1] } : null; }
       const [x, y] = free[Math.floor(r() * free.length)];
       return { t: 'fire', x, y };
     } };
-    startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach, extras,
+    sess = startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach, extras,
       seats: [{ kind: 'human', captain: T.captain, fleet, places }, { kind: 'ai', captain: T.rival, level: T.level, fleet: [...T.rivalFleet] }],
       onEnd: (won, stats) => { finish(); resultScreen({ won, stats, seats: [T.captain, T.rival], next: ['Continue', then], again: () => tutorialStart(then), back: then }); } });
   } });
@@ -1338,6 +1392,8 @@ function onlineScreen(prefill = '') {
     link.open(`${path}?nick=${encodeURIComponent(P.nick || '')}`);
     function route() {
       const r = room.meta;
+      // the match just ended (or the other player left mid-match): the battle shows the end, then the results and final boards
+      if (session && room.view?.over && cur.name === 'battle') return;
       if (r.phase === 'lobby' || (r.phase === 'over' && !session)) { session = null; placed = false; lobby(); }
       else if (r.phase === 'setup' && !placed && cur.name !== 'captains' && cur.name !== 'place') setup();
       else if (r.phase === 'setup' && placed) waiting();
@@ -1401,7 +1457,7 @@ function onlineScreen(prefill = '') {
 // ---------- start ----------
 document.getElementById('boot')?.remove();
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save })).catch((e) => console.error(e));
+if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
 else if (/^#room=/.test(location.hash)) onlineScreen(cleanCode(location.hash.slice(6)));
 else titleScreen();
 

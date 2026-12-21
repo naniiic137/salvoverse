@@ -251,3 +251,57 @@ test('the game talks to no other address: no worker links, connect-src is the si
   assert.match(read('rooms/wrangler.jsonc'), /"workers_dev": false/);
   assert.match(read('wrangler.jsonc'), /"script_name": "salvoverse-rooms"/);
 });
+
+test('final boards: no fleet data leaves the server before the match is over; then each side gets both fleets', () => {
+  const { room, res } = battleRoom();
+  const sent = [...res.out];
+  const cells = [[0, 0], [1, 0], [2, 0], [3, 0], [7, 0], [0, 2], [1, 2], [2, 2], [0, 4], [1, 4], [0, 5], [0, 7], [1, 7], [4, 7], [5, 7]];
+  const waste = [];
+  for (let y = 7; y >= 0; y--) for (let x = 7; x >= 0; x--) if (!cells.some(([a, b]) => a === x && b === y)) waste.push([x, y]);
+  let last;
+  for (const [x, y] of cells) {
+    last = R.message(room, 0, { t: 'fire', x, y }, 0, seed);
+    if (room.phase === 'over') break;
+    sent.push(...last.out);
+    const [wx, wy] = waste.shift();
+    sent.push(...R.message(room, 1, { t: 'fire', x: wx, y: wy }, 0, seed).out);
+  }
+  // every message before the end: no final boards, no unsunk enemy cells, no placements
+  for (const o of sent) {
+    const txt = JSON.stringify(o.msg);
+    assert.ok(!/"places"/.test(txt));
+    if (o.msg.t === 'state') {
+      assert.equal(o.msg.view.final, null, 'no final boards mid-match');
+      assert.ok(o.msg.view.foe.fleet.every((s) => s.sunk || s.cells === null));
+      assert.ok(!('ships' in o.msg.view.foe));
+    }
+  }
+  // the last shot ends it: both players get both fleets in full
+  assert.equal(room.phase, 'over');
+  for (const seat of [0, 1]) {
+    const v = msgsTo(last.out, seat, 'state')[0].view;
+    assert.ok(v.over);
+    assert.equal(v.final.length, 2);
+    assert.equal(v.final[1 - seat].ships.length, 6, 'the other fleet, every ship');
+    assert.ok(v.final[1 - seat].ships.every((s) => Array.isArray(s.cells) && s.cells.length));
+    assert.equal(v.final[seat].incoming.length, 64);
+  }
+});
+
+test('final boards: a player who leaves mid-match still lets the winner see both fleets', () => {
+  const { room } = battleRoom();
+  R.message(room, 0, { t: 'fire', x: 0, y: 0 }, 0, seed);
+  const out = R.leave(room, 1, 1000);
+  const st = msgsTo(out, 0, 'state');
+  assert.equal(st.length, 1, 'the one who stayed gets the final state');
+  assert.ok(st[0].view.over);
+  assert.equal(st[0].view.winner, 0);
+  assert.equal(st[0].view.final[1].ships.length, 6);
+  assert.equal(msgsTo(out, 1, 'state').length, 0, 'nothing goes to the one who left');
+  assert.deepEqual(room.wins, [1, 0]);
+  assert.equal(room.phase, 'lobby');
+  // leaving in the lobby or setup sends no fleets
+  const lobby = R.newRoom('QWERT', 0);
+  R.join(lobby, '', 0, makeId, 'A'); R.join(lobby, '', 0, makeId, 'B');
+  assert.equal(msgsTo(R.leave(lobby, 1, 0), 0, 'state').length, 0);
+});

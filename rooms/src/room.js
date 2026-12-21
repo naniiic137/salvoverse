@@ -162,7 +162,11 @@ function free(room, seat, now) {
   const out = [], other = 1 - seat, playing = room.phase === 'setup' || room.phase === 'battle';
   room.seats[seat] = null;
   if (room.seats[other]) {
-    if (playing && room.phase === 'battle') room.wins[other]++;
+    if (playing && room.phase === 'battle') {
+      room.wins[other]++;
+      // the match ends here: the one who stayed wins and gets the final state (both fleets, see finalBoards)
+      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other)); }
+    }
     out.push({ to: other, msg: { t: 'left', match: playing } });
     room.host = other;
     room.seats[other].ready = false; room.seats[other].setup = null;

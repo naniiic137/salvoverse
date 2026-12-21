@@ -4,7 +4,7 @@
 import { WORLDS, worldById } from './data/worlds.js';
 import { captainsOf } from './data/captains.js';
 import { BOSS_BY_WORLD } from './data/bosses.js';
-import { fleetFor, makeGrid, autoPlace, makeRng, viewFor } from './rules.js';
+import { fleetFor, makeGrid, autoPlace, makeRng, viewFor, createMatch, act, finalBoards } from './rules.js';
 import { aiNext } from './ai.js';
 
 export function runDemo(name, api) {
@@ -50,6 +50,16 @@ export function runDemo(name, api) {
       break;
     }
     case 'result': api.resultScreen({ won: true, stats: { shots: [31, 40], hits: [17, 12], powers: [2, 1] }, seats: [caps[0].id, `boss-${BOSS_BY_WORLD[w.id].id}`], got: { captains: captainsOf('kelpmarrow').map((c) => c.id), world: 'gullspire' }, tier: 2, next: ['Next world', () => {}], again: () => {}, back: api.titleScreen }); break;
+    case 'final': {
+      // a made-up match played out by two bots in a blink, then the result screen with the final boards
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1), g = makeGrid(w);
+      const m = createMatch({ world: w.id, fleets: [f0, f1], captains: [caps[0].id, caps[caps.length - 1].id], places: [autoPlace(g, f0, rng), autoPlace(g, f1, rng)], rules, seed: 9 });
+      const stats = { shots: [0, 0], hits: [0, 0], powers: [0, 0] };
+      for (let k = 0; k < 600 && !m.over; k++) { const s = m.turn, a = aiNext(viewFor(m, s), s ? 'easy' : 'hard', rng); const r = act(m, s, a); if (a.t === 'fire') { stats.shots[s]++; if (r.events?.some((e) => e.k === 'shot' && e.res !== 'miss')) stats.hits[s]++; } else stats.powers[s]++; }
+      api.setEndBoards({ world: w, seat: 0, names: [caps[0].name, caps[caps.length - 1].name], hotseat: false, stats, mode: 'quick', get: () => finalBoards(m) });
+      api.resultScreen({ won: m.winner === 0, stats, seats: [caps[0].id, caps[caps.length - 1].id], again: () => {}, back: api.titleScreen });
+      break;
+    }
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;

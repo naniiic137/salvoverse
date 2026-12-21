@@ -122,6 +122,14 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
       if (v.me.decoy && !v.me.decoy.popped) drawShip(ctx, { look: 'glass', hue: 200 }, v.me.decoy.cells, cs, ox, oy, { alpha: 0.5, t, gw: g.w, gh: g.h, wrap: g.wrap });
       for (const [x, y] of v.me.mines) { const X = ox + x * cs, Y = oy + y * cs; ctx.fillStyle = '#2a2a2a'; ctx.fillRect(X + cs * 0.35, Y + cs * 0.35, cs * 0.3, cs * 0.3); ctx.fillStyle = '#ff4a4a'; ctx.fillRect(X + cs * 0.45, Y + cs * 0.3, u, u); }
       v.me.incoming.forEach((k, i) => { if (k) markerAt(i % g.w, Math.floor(i / g.w), k === K.HIT || k === K.SUNK ? K.HIT : k); });
+      // final boards: a soft gold glow round every ship that was never found (sunk ones are wrecks already)
+      if (o.reveal) {
+        const glow = 0.55 + (o.anim === 'off' ? 0 : 0.25 * Math.sin(t / 500));
+        for (const s of v.me.ships) if (!s.sunk) for (const [x, y] of s.cells) {
+          ctx.strokeStyle = `rgba(255,209,102,${glow.toFixed(2)})`; ctx.lineWidth = Math.max(2, u * 2);
+          ctx.strokeRect(ox + x * cs + u, oy + y * cs + u, cs - 2 * u, cs - 2 * u);
+        }
+      }
     }
     if (o.placing) for (const s of o.placing.ships) drawShip(ctx, shipById(s.id), s.cells, cs, ox, oy, { alpha: s.ghost ? (s.ok ? 0.7 : 0.35) : 1, t, gw: g.w, gh: g.h, wrap: g.wrap });
     if (o.side === 'foe' && v) {
