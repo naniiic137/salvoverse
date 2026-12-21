@@ -250,6 +250,9 @@ export function diagramCanvas(pw, cell = 8) {
   c.setAttribute('aria-hidden', 'true');
   const draw = (t) => {
     const fi = t ? Math.floor(t / 700) % d.frames.length : d.frames.length - 1;
+    // a new picture only when the step changes (it changes every 0.7 s, not every frame)
+    if (c._fi === fi) return;
+    c._fi = fi;
     x.clearRect(0, 0, c.width, c.height);
     R(x, 0, 0, c.width, c.height, '#1a3a52');
     for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) R(x, 1 + i * cs, 1 + j * cs, cs - 1, cs - 1, (i + j) % 2 ? '#2a6a8a' : '#256282');

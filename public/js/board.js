@@ -13,13 +13,17 @@ const LETTERS = 'ABCDEFGHIJKLMNOP';
 
 export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
   const ctx = canvas.getContext('2d');
-  const st = { world: null, g: null, cs: 20, ox: 0, oy: 0, lab: 0, cssW: 0, cssH: 0, dpr: 1, effects: [], cursor: null, down: null };
+  const st = { world: null, g: null, cs: 20, ox: 0, oy: 0, lab: 0, cssW: 0, cssH: 0, dpr: 1, effects: [], cursor: null, down: null, base: null, baseKey: '', lastKey: '', hadFx: false, live: false };
 
   /** Fits the canvas to its box (call when the layout changes). */
   function fit(world, labels) {
     st.world = world; st.g = makeGrid(world);
+    st.base = null; st.baseKey = ''; st.lastKey = '';
+    // currents and gravity wells move on their own: such a grid is redrawn a few times a second
+    st.live = st.g.ch.some((c) => '<>^vO'.includes(c));
     const box = canvas.parentElement.getBoundingClientRect();
-    const dpr = Math.min(3, globalThis.devicePixelRatio || 1);
+    // at most 2 canvas pixels per CSS pixel: sharper is not visible on pixel art, only slower
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     const lab = labels ? 1 : 0;
     const cols = st.g.w + lab * 0.9, rows = st.g.h + lab * 0.9;
     const cssCell = Math.max(14, Math.floor(Math.min(box.width / cols, box.height / rows)));
@@ -56,14 +60,55 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
   const busy = () => st.effects.length > 0;
 
   /**
+   * What a frame would show, as a short key: when it is the same as last time (and nothing is
+   * animating), draw() leaves the canvas alone. Ambient motion (ships' lamps and smoke, currents,
+   * wells, the gold glow) runs at 8 frames a second; shots, splashes and the cursor at full speed.
+   */
+  function frameKey(o, tq) {
+    const j = (a) => (a ? a.map((c) => (Array.isArray(c) ? c.join(',') : c)).join(';') : '');
+    return [st.cs, o.side, idOf(o.view), o.dim ? 1 : 0, o.aimOk === false ? 0 : 1, j(o.cursor), j(o.aim), o.markers, o.anim, tq,
+      o.warn ? `${j(o.warn)}/${Math.floor((o.t || 0) / 250) % 2}` : '',
+      o.remote ? `${o.remote.x.toFixed(2)},${o.remote.y.toFixed(2)},${o.remote.alpha.toFixed(2)},${j(o.remote.area)},${o.remote.style},${o.remote.name}` : '',
+      o.placing ? o.placing.ships.map((s) => `${s.id}${s.ghost ? 'g' : ''}${s.ok ? 'k' : ''}:${j(s.cells)}`).join('|') : '',
+      o.xray ? o.xray.map((s) => `${s.id}:${j(s.cells)}`).join('|') : ''].join('#');
+  }
+
+  /**
    * Draws it all. o: { side: 'foe' | 'me', view, t, aim: [[x, y]], aimOk, cursor, markers, labels, warn: [[x, y]],
    * placing: { ships: [{ id, cells, ok }] }, anim ('full' | 'less' | 'off'), speed, dim }.
    */
   function draw(o) {
     if (!st.g) return;
-    const { g, cs, ox, oy } = st, w = st.world, p = w.pal, t = o.t || 0, now = performance.now();
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const now = performance.now(), speed = o.speed || 1;
+    st.effects = st.effects.filter((e) => now - e.at < e.dur / speed);
+    const fx = st.effects.length > 0;
+    const ambient = o.anim !== 'off' && (o.side === 'me' || o.reveal || st.live || !!o.placing);
+    const tq = o.anim === 'off' ? 0 : ambient ? Math.floor((o.t || 0) / 125) * 125 : Math.floor((o.t || 0) / 2400) * 2400;
+    const key = frameKey(o, tq);
+    if (!fx && !st.hadFx && key === st.lastKey) return;
+    st.lastKey = key; st.hadFx = fx;
+    st.paints = (st.paints || 0) + 1;
+    paint({ ...o, t: tq }, now);
+  }
+  /** Forget the last frame: the next draw() paints for sure. */
+  const invalidate = () => { st.lastKey = ''; };
+
+  /** The water, rocks, holes and labels: painted once into a picture of their own (and again when the glints move). */
+  function baseLayer(o) {
+    const { g, cs } = st, glint = o.anim !== 'off' ? Math.floor((o.t || 0) / 2400) : -1;
+    const key = `${cs}|${st.lab}|${o.dim ? 1 : 0}|${glint}|${st.world.id}`;
+    if (st.base && st.baseKey === key) return st.base;
+    const c = st.base && st.base.width === canvas.width && st.base.height === canvas.height ? st.base : document.createElement('canvas');
+    c.width = canvas.width; c.height = canvas.height;
+    const bx = c.getContext('2d');
+    bx.imageSmoothingEnabled = false;
+    bx.clearRect(0, 0, c.width, c.height);
+    paintBase(bx, o, g, cs, glint);
+    st.base = c; st.baseKey = key;
+    return c;
+  }
+  function paintBase(ctx, o, g, cs, glint) {
+    const { ox, oy } = st, w = st.world, p = w.pal;
     const u = Math.max(1, Math.floor(cs / 10));
     // labels
     if (st.lab) {
@@ -88,14 +133,27 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
       ctx.fillStyle = base; ctx.fillRect(X, Y, cs, cs);
       ctx.fillStyle = shade(p.grid, 0.1); ctx.fillRect(X, Y, cs, u); ctx.fillRect(X, Y, u, cs);
       // a slow glint on the water: calm, never busy
-      if (o.anim !== 'off' && ((x * 7 + y * 13 + Math.floor(t / 2400)) % 11) === 0) { ctx.fillStyle = shade(p.grid, 0.22); ctx.fillRect(X + 3 * u, Y + 4 * u, 3 * u, u); ctx.fillRect(X + 4 * u, Y + 3 * u, u, u); }
+      if (glint >= 0 && ((x * 7 + y * 13 + glint) % 11) === 0) { ctx.fillStyle = shade(p.grid, 0.22); ctx.fillRect(X + 3 * u, Y + 4 * u, 3 * u, u); ctx.fillRect(X + 4 * u, Y + 3 * u, u, u); }
       if (ch === '#') {
         const rock = w.kind === 'space' ? '#6a6070' : '#7a6a58';
         ctx.fillStyle = shade(rock, -0.25); ctx.fillRect(X + 2 * u, Y + 3 * u, cs - 4 * u, cs - 5 * u);
         ctx.fillStyle = rock; ctx.fillRect(X + 3 * u, Y + 2 * u, cs - 6 * u, cs - 6 * u);
         ctx.fillStyle = shade(rock, 0.25); ctx.fillRect(X + 3 * u, Y + 2 * u, cs - 8 * u, u);
         if (w.kind === 'sea') { ctx.fillStyle = shade(p.grid, 0.3); ctx.fillRect(X + u, Y + cs - 3 * u, cs - 2 * u, u); }
-      } else if (ch === 'O') {
+      }
+    }
+  }
+
+  /** One whole frame: the base picture, then everything that moves or changes. */
+  function paint(o, now) {
+    const { g, cs, ox, oy } = st, w = st.world, p = w.pal, t = o.t || 0;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(baseLayer(o), 0, 0);
+    const u = Math.max(1, Math.floor(cs / 10));
+    if (st.live) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      const ch = charAt(g, x, y), X = ox + x * cs, Y = oy + y * cs;
+      if (ch === 'O') {
         const a = t / 400;
         ctx.fillStyle = '#05030a'; ctx.fillRect(X + u, Y + u, cs - 2 * u, cs - 2 * u);
         for (let k = 0; k < 6; k++) { const ang = a + k; ctx.fillStyle = k % 2 ? p.line : p.glow; ctx.fillRect(Math.round(X + cs / 2 + Math.cos(ang) * cs * 0.32 - u / 2), Math.round(Y + cs / 2 + Math.sin(ang) * cs * 0.32 - u / 2), u, u); }
@@ -175,14 +233,17 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
     }
     // short animations
     const speed = o.speed || 1;
-    st.effects = st.effects.filter((e) => now - e.at < e.dur / speed);
     if (o.anim !== 'off') for (const e of st.effects) { const f = (now - e.at) / (e.dur / speed); if (f >= 0) drawEffect(ctx, e, f, ox + e.x * cs, oy + e.y * cs, cs, u, p, canvas); }
     else st.effects = st.effects.filter((e) => e.kind === 'float' || e.kind === 'aim');
     if (o.anim === 'off') for (const e of st.effects) { const f = (now - e.at) / (e.dur / speed); if (f >= 0) drawEffect(ctx, e, Math.min(0.5, f), ox + e.x * cs, oy + e.y * cs, cs, u, p, canvas); }
     if (o.dim) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(ox, oy, g.w * cs, g.h * cs); }
   }
-  return { fit, draw, effect, busy, get grid() { return st.g; }, get cellPx() { return st.cs / st.dpr; } };
+  return { fit, draw, effect, busy, invalidate, get grid() { return st.g; }, get cellPx() { return st.cs / st.dpr; }, get paints() { return st.paints || 0; } };
 }
+/** A small number for an object, the same while it is the same object (the frame key uses it for the view). */
+const ids = new WeakMap();
+let nextId = 1;
+function idOf(o) { if (!o || typeof o !== 'object') return 0; let n = ids.get(o); if (!n) { n = nextId++; ids.set(o, n); } return n; }
 const isOpenOrAny = (g, [x, y]) => x >= 0 && y >= 0 && x < g.w && y < g.h;
 
 /** The other player's aim: r = { x, y (may be between cells while it glides), area, alpha, style, name }. */

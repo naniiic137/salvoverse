@@ -6,9 +6,17 @@
 function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 const toHex = (r, g, b) => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
 /** Lighter (amt > 0) or darker (amt < 0) version of a hex colour. */
+const shades = new Map();
 export function shade(hex, amt) {
+  // remembered: the grids and ships ask for the same few shades every frame
+  const key = `${hex}|${amt}`;
+  let out = shades.get(key);
+  if (out) return out;
   const [r, g, b] = hexToRgb(hex);
-  return amt >= 0 ? toHex(r + (255 - r) * amt, g + (255 - g) * amt, b + (255 - b) * amt) : toHex(r * (1 + amt), g * (1 + amt), b * (1 + amt));
+  out = amt >= 0 ? toHex(r + (255 - r) * amt, g + (255 - g) * amt, b + (255 - b) * amt) : toHex(r * (1 + amt), g * (1 + amt), b * (1 + amt));
+  if (shades.size > 4000) shades.clear();
+  shades.set(key, out);
+  return out;
 }
 export function mix(a, b, t) { const x = hexToRgb(a), y = hexToRgb(b); return toHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t); }
 const hash = (n) => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
@@ -225,9 +233,6 @@ export function captainCanvas(id, look, opts = {}) {
 }
 /** Draws a captain into a canvas element sized for it, with an idle bob and blink at time t (ms). */
 export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false, pose = '', flip = false } = {}) {
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
   const seed = [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const blink = !still && !pose && ((t + seed * 97) % 3400) < 140;
   let bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
@@ -236,6 +241,13 @@ export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = fa
   if (pose === 'wave') p = still || Math.floor(t / 320) % 2 ? 'wave1' : 'wave2';
   if (pose === 'cheer' && !still) bob = Math.floor(t / 180) % 2 ? -2 : 0;
   if (pose === 'flinch' && !still) dx = Math.floor(t / 60) % 2 ? 1 : -1;
+  // nothing changed since the last paint (same blink, bob, pose, nudge): leave the canvas as it is
+  const sig = `${id}|${blink ? 1 : 0}|${bob}|${p}|${dx}|${flip ? 1 : 0}|${boss ? 1 : 0}|${canvas.width}x${canvas.height}`;
+  if (canvas._sig === sig) return;
+  canvas._sig = sig;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   const scale = Math.max(1, Math.floor(Math.min(canvas.width / SPRITE_W, canvas.height / (SPRITE_H + 3))));
   const w = SPRITE_W * scale, h = SPRITE_H * scale;
   const x = Math.floor((canvas.width - w) / 2) + dx * scale, y = Math.floor(canvas.height - h - scale) + bob * scale;

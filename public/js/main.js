@@ -86,8 +86,9 @@ function loop(t) {
   const gp = pad.poll(t);
   if (!!gp !== padWas) { padWas = !!gp; document.querySelectorAll('.ctlbar').forEach((b) => b._repaint?.()); }
   const mo = motion(), calm = !!cur.calm;
-  // still: paint once per world; calm battles: a few frames a second is plenty; else every frame
-  const every = mo === 'still' ? 1e9 : calm ? 120 : 33;
+  // still: paint once per world; calm battles: twice a second is plenty (it barely moves);
+  // gentle: 12 a second (its slowest layers move less than a pixel between); lively: 30 a second
+  const every = mo === 'still' ? 1e9 : calm ? 500 : mo === 'lively' ? 33 : 83;
   if (t - bgLast > every || bgWorld !== cur.world) {
     bgLast = t; bgWorld = cur.world;
     scene.draw(mo === 'still' ? 0 : t, cur.world || WORLDS[0], { motion: mo, calm, extra: cur.sceneExtra || null });
