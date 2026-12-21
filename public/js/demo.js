@@ -60,6 +60,21 @@ export function runDemo(name, api) {
       api.resultScreen({ won: m.winner === 0, stats, seats: [caps[0].id, caps[caps.length - 1].id], again: () => {}, back: api.titleScreen });
       break;
     }
+    case 'backtest': {
+      // the result screen's Back (click, then Escape) must leave it: says BACK OK or BACK FAILED in the console
+      const end = (how) => {
+        const f = createMatch({ world: w.id, fleets: [fleetFor(w.id, caps[0].id, 0), fleetFor(w.id, caps[1].id, 1)], captains: [caps[0].id, caps[1].id], places: [autoPlace(makeGrid(w), fleetFor(w.id, caps[0].id, 0), rng), autoPlace(makeGrid(w), fleetFor(w.id, caps[1].id, 1), rng)], rules, seed: 3 });
+        api.setEndBoards({ world: w, seat: 0, names: [caps[0].name, caps[1].name], hotseat: false, stats: { shots: [3, 4], hits: [1, 2], powers: [0, 1] }, mode: 'quick', get: () => finalBoards(f) });
+        api.resultScreen({ won: false, stats: { shots: [3, 4], hits: [1, 2], powers: [0, 1] }, seats: [caps[0].id, caps[1].id], again: () => {}, back: () => api.campaignScreen() });
+        setTimeout(() => {
+          if (how === 'click') document.querySelector('.result [data-back]')?.click();
+          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          setTimeout(() => { const ok = document.body.dataset.screen === 'campaign'; console[ok ? 'log' : 'error'](`BACK ${how} ${ok ? 'OK' : 'FAILED'}`); if (how === 'click') end('escape'); }, 300);
+        }, 400);
+      };
+      end('click');
+      break;
+    }
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;

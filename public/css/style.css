@@ -394,26 +394,32 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .bossintro .traits { list-style: none; text-align: left; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .bossintro .traits li { display: flex; gap: 8px; align-items: center; font-size: 19px; }
 
-/* ---------- results ---------- */
-.result { align-items: center; justify-content: center; text-align: center; max-width: 680px; }
-.result .duo { display: flex; align-items: flex-end; gap: 24px; justify-content: center; }
-.duo .side { opacity: 0.55; filter: grayscale(0.6); display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.duo .side.won { opacity: 1; filter: none; }
-.vs { font: 400 14px var(--pixel); color: #f2dcb4; padding-bottom: 40px; text-shadow: 2px 2px 0 #000; }
-.stats { border-collapse: collapse; width: 100%; }
-/* the final boards: both fleets in full after a match */
-.result:has(.finals) { max-width: 1120px; }
-.finals { width: 100%; align-items: center; }
-.finals h3 { font: 400 14px var(--pixel); color: var(--head); letter-spacing: 1px; }
-.fboards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; }
-.fboard { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.fboard .cv { height: min(46vh, 440px); min-height: 0; flex: none; }
-.fsum2 { font-size: 19px; color: var(--ink); line-height: 1.1; }
-.stats td, .stats th { padding: 3px 12px; font-weight: 400; font-size: 21px; }
-.stats th { font: 400 11px var(--pixel); color: var(--head); }
-.stats tr:nth-child(even) td { background: var(--paper-2); }
-.rewards { list-style: none; padding: 0; margin: 0; text-align: left; display: flex; flex-direction: column; gap: 6px; }
+/* ---------- results: the other captain far left, you far right, both final boards between ---------- */
+.screen.result { max-width: 1560px; gap: 10px; align-items: stretch; }
+.rtitle { display: flex; justify-content: center; }
+.rtitle canvas { max-width: 92vw; height: auto; }
+.rmain { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr) 230px; gap: 14px; align-items: start; }
+.rmain.noboards { grid-template-columns: 1fr 1fr; max-width: 640px; margin: 0 auto; width: 100%; }
+.rcap { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 4px; border: 16px solid transparent; border-image: var(--sk-wood) 8 / 16px round; background: var(--paper); background-clip: padding-box; box-shadow: 6px 6px 0 var(--shadow); }
+.rcap .namep { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; max-width: 100%; }
+.rcap .namep .plate { white-space: normal; font-size: 11px; max-width: 100%; }
+.rcap .side2 { font: 400 10px var(--pixel); letter-spacing: 1px; color: var(--dim); text-transform: uppercase; }
+.rcap .sprite { max-width: 100%; height: auto; background: radial-gradient(circle at 50% 80%, rgba(255, 220, 150, 0.22), transparent 62%); }
+.rcap:not(.won) .sprite { opacity: 0.8; }
+.crown2 { display: inline-flex; align-items: center; gap: 6px; font: 400 11px var(--pixel); color: var(--head); letter-spacing: 1px; text-transform: uppercase; }
+.cstats { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 2px; }
+.cstats li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 6px; padding: 2px 6px; font-size: 20px; line-height: 1.05; }
+.cstats li:nth-child(odd) { background: var(--paper-2); }
+.cstats b { font: 400 13px var(--pixel); color: var(--head); }
+.fboard { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 2px 4px 6px; border: 16px solid transparent; border-image: var(--sk-wood) 8 / 16px round; background: #24160f; background-clip: padding-box; box-shadow: 6px 6px 0 var(--shadow); }
+.fboard .gwhead { display: flex; justify-content: center; min-height: 30px; }
+.fboard .cv { width: 100%; aspect-ratio: 1 / var(--ar, 1); height: auto; max-height: calc(100vh - 360px); min-height: 0; flex: none; }
+.fsum2 { font-size: 19px; color: #f2dcb4; line-height: 1.1; text-align: center; }
+.rbtns { padding: 2px 0; }
+.rbtns .btn { min-width: 170px; }
+.rewards { list-style: none; padding: 4px 8px; margin: 0 auto; text-align: left; display: flex; flex-direction: column; gap: 6px; max-width: 900px; }
 .rewards li { display: flex; gap: 8px; align-items: center; font-size: 20px; }
+.rtabs { display: none; }
 
 /* ---------- fleet editor, how to, online ---------- */
 .fsum { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 56px; z-index: 4; }
@@ -540,8 +546,24 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .talk .say { font-size: 20px; }
   .talk .face canvas { width: 48px; height: 74px; }
   .ctlbar { font-size: 16px; gap: 4px 10px; }
-  .fboards { grid-template-columns: minmax(0, 1fr); }
-  .fboard .cv { height: min(calc(84vw * var(--ar, 1)), 62vh); }
+  .rmain { grid-template-columns: 1fr 1fr; grid-template-areas: 'foe me' 'tabs tabs' 'board board'; gap: 8px; }
+  .rmain .rtabs { grid-area: tabs; }
+  .rmain.noboards { grid-template-areas: 'foe me'; }
+  .rcap.foe { grid-area: foe; } .rcap.me { grid-area: me; }
+  .rmain .fboard { grid-area: board; }
+  .result[data-tab="foe"] .fboard.me, .result[data-tab="me"] .fboard.foe { display: none; }
+  .rcap { border-width: 10px; border-image-width: 10px; padding: 2px; gap: 2px; }
+  .rcap .sprite { width: 54px; height: auto; }
+  .cstats li { font-size: 17px; padding: 1px 4px; grid-template-columns: 16px 1fr auto; gap: 4px; }
+  .cstats .ico { width: 14px; height: 14px; }
+  .cstats b { font-size: 11px; }
+  .rtabs { display: flex; margin-bottom: -8px; }
+  .fboard { border-width: 10px; border-image-width: 10px; }
+  .fboard .gwhead { display: none; }
+  .fboard .cv { max-height: 40vh; }
+  .rbtns .btn { min-width: 0; flex: 1; }
+  .result[data-tab="foe"] .rtabs .btn:first-child, .result[data-tab="me"] .rtabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; }
+  .rtabs .btn { flex: 1; border-image-source: var(--sk-tab); min-height: 44px; border-bottom-width: 0; }
 }
 @media (min-width: 1500px) {
   .screen { max-width: 1480px; }

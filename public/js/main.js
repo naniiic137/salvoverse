@@ -1192,46 +1192,45 @@ function legendSwatch(c, kind, world) {
 // =====================================================================
 /**
  * The final boards: both grids with every ship shown (wrecks for the sunk, a gold glow for the never found),
- * every shot, mines and decoys, and a short summary per side. fb: endBoards from the battle.
+ * every shot, mines and decoys. fb: endBoards from the battle. → { boards, side(seat) } or null.
  */
 function finalView(fb) {
   const boards = fb.get();
   if (!boards) return null;
-  const world = fb.world, order = fb.hotseat ? [0, 1] : [fb.seat, 1 - fb.seat];
-  const acc = (s) => (fb.stats.shots[s] ? Math.round((fb.stats.hits[s] / fb.stats.shots[s]) * 100) : 0);
-  const sides = order.map((seat) => {
+  const world = fb.world, made = {};
+  /** One board: seat's fleet with the shots fired at it. */
+  const side = (seat) => {
+    if (made[seat]) return made[seat];
     const b = boards[seat];
-    const cv = h('canvas.grid'), board = createBoard(cv);
+    const cv = h('canvas.grid', { 'aria-label': `${fb.names[seat]}'s fleet at the end` }), board = createBoard(cv);
     const lost = b.ships.filter((s) => s.sunk).length, left = b.ships.length - lost;
     const never = b.ships.filter((s) => !s.sunk && s.hp.every((x, k) => x >= s.max[k])).length; // not one hit
-    const label = fb.hotseat ? `P${seat + 1} · ${fb.names[seat]}` : seat === fb.seat ? `Your fleet` : `${fb.names[seat]}'s fleet`;
-    // shots at this fleet came from the other side
-    const by = 1 - seat;
-    const sum = `${fb.names[by].split(' ')[0]} fired ${fb.stats.shots[by]} · ${fb.stats.hits[by]} hits (${acc(by)}%) · ${fb.stats.powers[by]} power${fb.stats.powers[by] === 1 ? '' : 's'}`;
+    const mine = !fb.hotseat && seat === fb.seat;
+    const label = fb.hotseat ? `P${seat + 1}'s fleet` : mine ? 'Your fleet' : 'Their fleet';
     const view = { me: { ...b, ships: b.ships.map((s) => ({ ...s, cloaked: false })), cloak: null, notes: [] } };
-    const el = h('div.fboard', {}, h('div.gwhead', {}, h(`span.plate${seat === fb.seat && !fb.hotseat ? '.teal' : '.red'}`, { text: label })),
+    const el = h(`div.fboard.${mine || (fb.hotseat && seat === 0) ? 'me' : 'foe'}`, {}, h('div.gwhead', {}, h(`span.plate${mine || (fb.hotseat && seat === 0) ? '.teal' : '.red'}`, { text: label })),
       h('div.cv', {}, cv),
-      h('p.fsum2', { text: `${lost} sunk · ${left ? `${left} still afloat${never ? ` (${never} never found)` : ''}` : 'none left afloat'}` }), h('p.fsum2', { text: sum }));
-    return { el, board, view };
-  });
-  const el = h('section.finals', { 'aria-label': 'Final boards: both fleets in full' }, h('h3', { text: 'Final boards' }),
-    h('p.hint', { text: 'Every ship, now in plain sight. Wrecks were sunk; a gold glow marks ships still afloat at the end.' }),
-    h('div.fboards', {}, ...sides.map((s) => s.el)));
+      h('p.fsum2', { text: `${lost} sunk · ${left ? `${left} still afloat${never ? ` (${never} never found)` : ''}` : 'none left afloat'}` }));
+    made[seat] = { el, board, view };
+    return made[seat];
+  };
   const g = makeGrid(world);
-  el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   return {
-    el,
-    fit: () => sides.forEach((s) => s.board.fit(world, S.labels)),
-    draw: (t) => sides.forEach((s) => s.board.draw({ side: 'me', t, view: s.view, reveal: true, markers: S.markers, anim: S.anim, speed: S.animSpeed })),
+    boards, side, ar: String((g.h + 0.9) / (g.w + 0.9)),
+    fit: () => Object.values(made).forEach((s) => s.board.fit(world, S.labels)),
+    draw: (t) => Object.values(made).forEach((s) => { if (s.el.offsetParent !== null) s.board.draw({ side: 'me', t, view: s.view, reveal: true, markers: S.markers, anim: S.anim, speed: S.animSpeed }); }),
   };
 }
+/**
+ * The end of a match: the title, the two captains far left (the other side) and far right (you), each with
+ * their own numbers under them, and both final boards between them, as in the battle. Buttons below.
+ */
 function resultScreen({ won, stats, seats, got = null, tier = null, next = null, again = null, back, hotseat = false, gauntlet = null, online = null }) {
   if (won === null) { back(); return; }
   const winner = hotseat ? stats.winner : won ? 0 : 1;
   const title = hotseat ? `Player ${winner + 1} wins!` : won ? 'Victory!' : 'Defeated';
-  const big = isPhone() ? 3 : 5;
+  const big = isPhone() ? 3 : innerHeight < 860 ? 4 : 5;
   const spr = (id, s) => { const pose = s === winner ? 'cheer' : 'angry'; const c = id && id.startsWith('boss-') ? bossSprite(id.slice(5), big, { pose }) : id ? capSprite(id, big, { pose }) : h('span'); if (c._spr) c._spr.rest = pose; return c; };
-  const acc = (s) => (stats.shots[s] ? Math.round((stats.hits[s] / stats.shots[s]) * 100) : 0);
   const rewards = [];
   if (got?.captains?.length) rewards.push(`New captains for every mode: ${got.captains.map((c) => captainById(c).name).join(', ')}`);
   if (got?.world) rewards.push(`New world open: ${worldById(got.world).name}`);
@@ -1241,22 +1240,39 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
   const good = won || hotseat;
   const fb = endBoards; endBoards = null;
   const finals = fb ? finalView(fb) : null;
+  // stats are [you, them] (on one device: [player 1, player 2]); boards are by seat
+  const meSeat = fb && !hotseat ? fb.seat : 0;
+  const nameOf = (k) => { const id = seats[k]; return id?.startsWith?.('boss-') ? bossById(id.slice(5))?.name : captainById(id)?.name || (hotseat ? `Player ${k + 1}` : k ? 'Rival' : 'You'); };
+  const sunkBy = (k) => { if (!finals) return null; const theirSeat = hotseat ? 1 - k : k === 0 ? 1 - meSeat : meSeat; return finals.boards[theirSeat].ships.filter((x) => x.sunk).length; };
+  const statList = (k) => {
+    const aim = stats.shots[k] ? Math.round((stats.hits[k] / stats.shots[k]) * 100) : 0, sunk = sunkBy(k);
+    const row = (ic, label, val) => h('li', {}, icon(ic), h('span', { text: label }), h('b', { text: String(val) }));
+    return h('ul.cstats', { 'aria-label': `${nameOf(k)}: numbers` }, row('fire', 'Shots', stats.shots[k]), row('blast', 'Hits', stats.hits[k]), row('eye', 'Aim', `${aim}%`),
+      row('spark', 'Powers used', stats.powers[k]), sunk === null ? null : row('skull', 'Ships sunk', sunk));
+  };
+  const capCol = (k, side) => h(`div.rcap.${side}${winner === k ? '.won' : ''}`, {},
+    h('div.namep', {}, h(`span.plate${side === 'me' ? '.teal' : '.red'}`, { text: nameOf(k) }), h('span.side2', { text: hotseat ? `Player ${k + 1}` : side === 'me' ? 'You' : online ? 'Rival' : 'Them' })),
+    spr(seats[k], k), winner === k ? h('span.crown2', {}, icon('crown'), 'Winner') : null, statList(k));
+  // the other side on the left, you on the right (on one device: player 2 left, player 1 right)
+  const left = 1, right = 0;
+  const boardFor = (k) => (finals ? finals.side(hotseat ? k : k === 0 ? meSeat : 1 - meSeat) : null);
+  const bl = boardFor(left), br = boardFor(right);
+  const tabs = finals && isPhone() ? h('div.tabs.rtabs', {}, btn(hotseat ? 'P2 fleet' : 'Their fleet', () => pick('foe'), 'tab'), btn(hotseat ? 'P1 fleet' : 'Your fleet', () => pick('me'), 'tab')) : null;
+  const goBack = () => back();
+  const backB = btn(h('span.lab2', {}, icon('back'), online ? 'Leave room' : 'Back'), goBack, 'ghost');
+  backB.dataset.back = '1';
+  const buttons = h('div.row.rbtns', {}, next ? btn(next[0], () => next[1](), 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', () => again(), next ? '' : 'gold') : null, backB);
+  buttons.firstChild.dataset.first = '';
   const el = h('div.screen.result', {},
-    h('div.logo', {}, textCanvas(title, { s: isPhone() ? 5 : 8, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: null })),
-    h('div.duo', {}, h(`div.side${winner === 0 ? '.won' : ''}`, {}, spr(seats[0], 0)), h('span.vs', { text: 'VS' }), h(`div.side${winner === 1 ? '.won' : ''}`, {}, spr(seats[1], 1))),
-    h('div.panel', {},
-      h('table.stats', {}, h('tr', {}, h('th'), h('th', { text: hotseat ? 'P1' : 'You' }), h('th', { text: hotseat ? 'P2' : 'Them' })),
-        h('tr', {}, h('td', { text: 'Shots' }), h('td', { text: stats.shots[0] }), h('td', { text: stats.shots[1] })),
-        h('tr', {}, h('td', { text: 'Hits' }), h('td', { text: stats.hits[0] }), h('td', { text: stats.hits[1] })),
-        h('tr', {}, h('td', { text: 'Aim' }), h('td', { text: `${acc(0)}%` }), h('td', { text: `${acc(1)}%` })),
-        h('tr', {}, h('td', { text: 'Powers' }), h('td', { text: stats.powers[0] }), h('td', { text: stats.powers[1] }))),
-      rewards.length ? h('ul.rewards', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null),
-    h('div.row', {}, next ? btn(next[0], next[1], 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', again, next ? '' : 'gold') : null,
-      finals ? btn(h('span.lab2', {}, icon('eye'), 'See the boards'), () => finals.el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 'teal') : null,
-      btn(online ? 'Leave room' : 'Back', back, 'ghost')),
-    finals?.el,
-    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A']]),
+    h('div.rtitle', {}, textCanvas(title, { s: isPhone() ? 4 : innerHeight < 860 ? 5 : 6, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: null })),
+    h(`div.rmain${finals ? '' : '.noboards'}`, {}, capCol(left, 'foe'), tabs, bl ? bl.el : null, br ? br.el : null, capCol(right, 'me')),
+    rewards.length ? h('ul.rewards.panel', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null,
+    buttons,
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A'], backKeys]),
   );
+  if (finals) el.style.setProperty('--ar', finals.ar);
+  function pick(t) { el.dataset.tab = t; sfx.move(); requestAnimationFrame(() => finals?.fit()); }
+  el.dataset.tab = 'foe';
   show('result', el, { frame: (t) => { tickSprites(t); finals?.draw(t); } });
   if (finals) { cur.resize = finals.fit; requestAnimationFrame(finals.fit); }
 }
