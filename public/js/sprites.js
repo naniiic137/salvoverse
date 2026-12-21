@@ -40,7 +40,7 @@ function bodyFor(look) {
 }
 
 /** The pixels of a captain (or a boss) as rows of colours (null = see-through). */
-export function captainPixels(look, { blink = false, boss = false } = {}) {
+export function captainPixels(look, { blink = false, boss = false, pose = '' } = {}) {
   const b = buf();
   const sp = look.species || 'human';
   const skin = look.skin, skinD = shade(skin, -0.18), hair = look.hair, hairD = shade(hair, -0.22), hairL = shade(hair, 0.18);
@@ -188,6 +188,23 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
   if (prop === 'orb') { rect(b, 1, 23, 4, 4, look.eye); px(b, 1, 23, null); px(b, 4, 23, null); px(b, 2, 23, '#ffffff'); }
   if (prop === 'book') { rect(b, 0, 24, 5, 5, '#7a2a2a'); rect(b, 1, 25, 3, 3, '#e8e0c8'); }
   if (prop === 'pick') { rect(b, 2, 17, 1, 13, wood); rect(b, 0, 16, 6, 2, metal); px(b, 0, 18, metal); }
+  // poses: waving, cheering (a hit!), flinching (we got hit), angry (a ship sank)
+  if (pose.startsWith('wave') || pose === 'cheer') {
+    const f = pose === 'wave2' ? 1 : 0;
+    const arm = (side) => {
+      const ax = side > 0 ? 18 : 4;
+      for (let j = 19; j < 29; j++) for (let i = ax; i < ax + 2; i++) b[j][i] = null;
+      if (side > 0) { rect(b, 18, 15, 2, 4, coat); rect(b, 19, 12, 2, 4, coat); rect(b, 19 + f, 9, 3, 3, skin); }
+      else { rect(b, 4, 15, 2, 4, coat); rect(b, 3, 12, 2, 4, coat); rect(b, 2, 9, 3, 3, skin); }
+    };
+    arm(1);
+    if (pose === 'cheer') { arm(-1); rect(b, hx + 5, ey + 3, 4, 2, '#7a2a2a'); rect(b, hx + 6, ey + 4, 2, 1, '#e86a6a'); }
+  }
+  if (pose === 'flinch' || pose === 'angry') {
+    rect(b, hx + 2, ey - 1, 4, 3, skin); rect(b, hx + hw - 6, ey - 1, 4, 3, skin);
+    if (pose === 'flinch') { rect(b, hx + 2, ey, 3, 1, eye); px(b, hx + 4, ey + 1, eye); rect(b, hx + hw - 5, ey, 3, 1, eye); px(b, hx + hw - 5, ey + 1, eye); rect(b, hx + hw, hy + 4, 1, 2, '#9fd8ff'); px(b, hx + hw, hy + 3, '#d8f4ff'); }
+    else { rect(b, hx + 3, ey, 2, 2, eye); rect(b, hx + hw - 5, ey, 2, 2, eye); px(b, hx + 2, ey - 2, hairD); px(b, hx + 3, ey - 1, hairD); px(b, hx + 4, ey - 1, hairD); px(b, hx + hw - 3, ey - 2, hairD); px(b, hx + hw - 4, ey - 1, hairD); px(b, hx + hw - 5, ey - 1, hairD); rect(b, hx + 5, ey + 4, 4, 1, shade(skin, -0.45)); rect(b, hx + hw - 2, hy + 2, 2, 1, '#e8483a'); rect(b, hx + hw - 1, hy + 1, 1, 3, '#e8483a'); }
+  }
   if (boss) {
     // a spiked crown sitting right on top of whatever the head ends in (hair, hat, dome), never floating
     let top = 0;
@@ -203,7 +220,7 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
 const spriteCache = new Map();
 /** A small canvas with the captain drawn at 1 pixel per art pixel (cached). */
 export function captainCanvas(id, look, opts = {}) {
-  const key = `${id}|${opts.blink ? 1 : 0}|${opts.boss ? 1 : 0}`;
+  const key = `${id}|${opts.blink ? 1 : 0}|${opts.boss ? 1 : 0}|${opts.pose || ''}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement('canvas');
   c.width = SPRITE_W; c.height = SPRITE_H;
@@ -213,19 +230,26 @@ export function captainCanvas(id, look, opts = {}) {
   return c;
 }
 /** Draws a captain into a canvas element sized for it, with an idle bob and blink at time t (ms). */
-export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false } = {}) {
+export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false, pose = '', flip = false } = {}) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const seed = [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const blink = !still && ((t + seed * 97) % 3400) < 140;
-  const bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
-  const scale = Math.max(1, Math.floor(Math.min(canvas.width / SPRITE_W, canvas.height / (SPRITE_H + 1))));
+  const blink = !still && !pose && ((t + seed * 97) % 3400) < 140;
+  let bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
+  // poses move too: a wave swings the hand, a cheer hops, a flinch shakes
+  let p = pose, dx = 0;
+  if (pose === 'wave') p = still || Math.floor(t / 320) % 2 ? 'wave1' : 'wave2';
+  if (pose === 'cheer' && !still) bob = Math.floor(t / 180) % 2 ? -2 : 0;
+  if (pose === 'flinch' && !still) dx = Math.floor(t / 60) % 2 ? 1 : -1;
+  const scale = Math.max(1, Math.floor(Math.min(canvas.width / SPRITE_W, canvas.height / (SPRITE_H + 3))));
   const w = SPRITE_W * scale, h = SPRITE_H * scale;
-  const x = Math.floor((canvas.width - w) / 2), y = Math.floor(canvas.height - h - scale) + bob * scale;
+  const x = Math.floor((canvas.width - w) / 2) + dx * scale, y = Math.floor(canvas.height - h - scale) + bob * scale;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(x + 5 * scale, canvas.height - scale * 2, 14 * scale, scale * 2);
-  ctx.drawImage(captainCanvas(id, look, { blink, boss }), x, y, w, h);
+  ctx.fillRect(Math.floor((canvas.width - w) / 2) + 5 * scale, canvas.height - scale * 2, 14 * scale, scale * 2);
+  const img = captainCanvas(id, look, { blink, boss, pose: p });
+  if (flip) { ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); ctx.restore(); }
+  else ctx.drawImage(img, x, y, w, h);
 }
 
 // ---------- ships on the grid ----------
