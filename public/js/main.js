@@ -209,10 +209,11 @@ function titleScreen() {
         item('people', 'Same device', 'Two players, one screen', () => setupScreen('hotseat')),
         item('globe', 'Online 1v1', 'Room code, no account', () => onlineScreen()),
         item('gear', 'Practice', 'A sandbox: try anything', () => practiceStart()),
-        item('star', 'Captains', `All ${CAPTAINS.length} captains and ${BOSSES.length} bosses`, () => captainsGallery()),
       ),
+      // Captains sits in the small row so the whole title fits a phone screen without scrolling
       h('nav.small', {},
         btn(h('span.lab2', {}, icon('book'), 'How to play'), () => howtoScreen(() => titleScreen()), 'ghost'),
+        btn(h('span.lab2', { title: `All ${CAPTAINS.length} captains and ${BOSSES.length} bosses` }, icon('star'), 'Captains'), () => captainsGallery(), 'ghost'),
         btn(h('span.lab2', {}, icon('hammer'), 'Fleet'), () => fleetEditor(() => titleScreen()), 'ghost'),
         btn(h('span.lab2', {}, icon('gear'), 'Settings'), () => settingsScreen(() => titleScreen()), 'ghost'))),
     h('p.ver', { text: `v${VERSION}` }),

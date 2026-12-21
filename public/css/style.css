@@ -120,7 +120,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .screen.title { max-width: none; display: grid; grid-template-columns: 1fr minmax(320px, 420px) 1fr; grid-template-rows: auto 1fr auto; align-items: center; gap: 8px 24px; padding-top: max(16px, env(safe-area-inset-top)); }
 .title .logo { grid-column: 1 / -1; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .title .logo canvas { max-width: 92vw; height: auto; }
-.title .logo .sub { font: 400 20px var(--mono); color: #fff4dc; text-shadow: 2px 2px 0 #24140c; text-align: center; }
+.title .logo .sub { font: 400 20px var(--mono); letter-spacing: 1px; color: #fff4dc; text-shadow: 2px 2px 0 #24140c; text-align: center; background: rgba(28, 16, 10, 0.78); border: 3px solid #6b3f22; padding: 1px 12px 2px; }
 .title .hero { grid-column: 3; grid-row: 2; justify-self: start; align-self: end; display: flex; flex-direction: column; align-items: center; }
 .title .hero .sprite { filter: drop-shadow(4px 4px 0 rgba(20, 10, 4, 0.35)); }
 .title .hero .bubble { position: relative; font: 400 20px var(--mono); color: #3a2414; background: #fff8e8; border: 3px solid #24140c; padding: 4px 10px; margin-bottom: 6px; max-width: 220px; text-align: center; }
@@ -132,7 +132,8 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .menu .btn .lab { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .menu .btn b { font-weight: 400; font-size: 15px; }
 .menu .btn small { font: 400 18px/1 var(--mono); text-transform: none; letter-spacing: 0; color: inherit; opacity: 0.85; text-shadow: none; }
-.mainmenu nav.small { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mainmenu nav.small { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mainmenu nav.small .btn .lab2 { flex-direction: column; gap: 3px; text-align: center; min-width: 0; }
 .mainmenu nav.small .btn { font-size: 10px; flex-direction: column; gap: 2px; padding: 2px; min-height: 56px; }
 .title .ver { grid-column: 1 / -1; justify-self: center; color: #f2dcb4; font-size: 16px; text-shadow: 1px 1px 0 #000; }
 
@@ -672,6 +673,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .menu .btn small { font-size: 15px; }
   .menu .btn b { font-size: 13px; }
   .menu .btn small { font-size: 16px; }
+  .mainmenu nav.small .btn { font-size: 9px; min-height: 52px; }
   .mapframe { border-width: 10px; border-image-width: 10px; }
   .worldside.parch { max-height: 38vh; padding: 6px 8px; gap: 5px; }
   .worldside .wpicbig, .worldside .blurb { display: none; }
@@ -836,5 +838,19 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .screen { max-width: 1480px; }
   .arena { grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr) 260px; }
   .log { --lh: 24px; } .log p { font-size: 22px; }
+  .title .logo .sub { font-size: 26px; }
+  .screen.title { grid-template-columns: 1fr minmax(320px, 500px) 1fr; }
+  .menu .btn { min-height: 62px; } .menu .btn b { font-size: 18px; } .menu .btn small { font-size: 22px; }
+  .mainmenu nav.small .btn { font-size: 12px; min-height: 66px; }
 }
+/* short phones (360×640, 375×667): the whole title still fits without scrolling */
+@media (max-width: 759px) and (max-height: 843px) {
+  .title .logo canvas { max-height: 84px; width: auto; }
+  .title .hero { display: none; }
+  .title .ver, .title .ctlbar { display: none; }
+  .menu .btn { min-height: 44px; }
+  .mainmenu nav.small .btn { min-height: 46px; }
+}
+@media (min-width: 760px) and (max-height: 820px) { .screen.title { row-gap: 4px; } }
+@media (max-height: 820px) { .title .menu .btn { padding-top: 0; padding-bottom: 1px; } }
 @media (prefers-reduced-motion: reduce) { .pwbtn.ready, .meter2 i.on, .rib, .btn:focus-visible::before { animation: none !important; } }
