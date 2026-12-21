@@ -8,7 +8,7 @@
 const VERSION = 'salvoverse-v3';
 const WAIT = 3000;
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'js/main.js', 'js/version.js', 'js/rules.js', 'js/ai.js', 'js/boss.js', 'js/board.js', 'js/sprites.js', 'js/audio.js', 'js/ui.js', 'js/net.js', 'js/settings.js', 'js/progress.js', 'js/demo.js', 'js/explain.js', 'js/kit.js', 'js/scenes.js', 'js/shipart.js', 'js/practice.js', 'js/aim.js', 'js/qr.js', 'js/rulespanel.js', 'js/setup.js',
+  'js/main.js', 'js/version.js', 'js/rules.js', 'js/ai.js', 'js/boss.js', 'js/board.js', 'js/sprites.js', 'js/audio.js', 'js/ui.js', 'js/net.js', 'js/settings.js', 'js/progress.js', 'js/demo.js', 'js/explain.js', 'js/kit.js', 'js/scenes.js', 'js/shipart.js', 'js/practice.js', 'js/aim.js', 'js/qr.js', 'js/rulespanel.js', 'js/setup.js', 'js/gallery.js',
   'js/data/ships.js', 'js/data/worlds.js', 'js/data/captains.js', 'js/data/powers.js', 'js/data/bosses.js',
   'fonts/silkscreen.woff2', 'fonts/vt323.woff2'];
 /** A clean copy to keep: a followed redirect (Cloudflare sends /index.html -> / with a 308) can't be served for a page later. */

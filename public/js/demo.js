@@ -84,6 +84,7 @@ export function runDemo(name, api) {
       break;
     }
     case 'gauntlet': api.gauntletStart(); break;
+    case 'gallery': if (q.get('tab')) api.P.galleryTab = q.get('tab'); if (q.get('all')) api.S.unlockAll = true; api.captainsGallery(); break;
     case 'hotseat': api.setupScreen('hotseat'); break;
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;

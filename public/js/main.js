@@ -25,6 +25,7 @@ import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, contro
 import { createScene, titleShip, paintMap, MAP } from './scenes.js';
 import { rulesPanel } from './rulespanel.js';
 import { worldStrip, versusStage, pickCaptain, worldTile } from './setup.js';
+import { galleryScreen } from './gallery.js';
 import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, paceOf, TEXT_CPS, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
 
 // ---------- state that lasts ----------
@@ -208,6 +209,7 @@ function titleScreen() {
         item('people', 'Same device', 'Two players, one screen', () => setupScreen('hotseat')),
         item('globe', 'Online 1v1', 'Room code, no account', () => onlineScreen()),
         item('gear', 'Practice', 'A sandbox: try anything', () => practiceStart()),
+        item('star', 'Captains', `All ${CAPTAINS.length} captains and ${BOSSES.length} bosses`, () => captainsGallery()),
       ),
       h('nav.small', {},
         btn(h('span.lab2', {}, icon('book'), 'How to play'), () => howtoScreen(() => titleScreen()), 'ghost'),
@@ -217,6 +219,12 @@ function titleScreen() {
     ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A']], [['Tap', 'Choose']]),
   );
   show('title', el, { world: WORLDS[0], frame: tickSprites, sceneExtra: titleShip });
+}
+/** The Captains gallery (gallery.js): every captain and boss with their power. */
+function captainsGallery() {
+  galleryScreen({ P, S, show, header, ctl, capSprite, bossSprite, head, shipPic, isPhone, tickSprites, sfx, back: titleScreen,
+    unlocked: unlockedCaptains(P, S.bossFrequency, false), openWorlds: WORLDS.filter((_, i) => worldOpen(P, i, S.bossFrequency, false)).map((w) => w.id), all: allUnlocked(),
+    toSettings: () => settingsScreen(() => captainsGallery()) });
 }
 /** The first time: offer the guided battle (Settings › Offer the tutorial). */
 function tutorialOffer(then) {
@@ -1685,7 +1693,7 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
 // ---------- start ----------
 document.getElementById('boot')?.remove();
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, lobbyScreen, gauntletStart, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
+if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, lobbyScreen, gauntletStart, captainsGallery, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
 else if (parseInvite(location.hash)) { const code = parseInvite(location.hash); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } onlineScreen(code, { join: true }); }
 else if (S.keepMatches && keptSeat()) onlineScreen('', { rejoin: keptSeat() });
 else if (!offerKeptMatch()) titleScreen();
