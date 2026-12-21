@@ -40,6 +40,8 @@ h2 { font-size: 20px; } h3 { font-size: 14px; color: var(--head); text-transform
 p { margin: 0; }
 small { color: var(--dim); }
 .hint { color: var(--dim); }
+/* a hint straight on a screen (not in a panel) sits on a dark strip so it can be read over the sky or sea */
+.screen > p.hint { color: #f2dcb4; background: rgba(28, 16, 10, 0.82); border: 3px solid #6b3f22; padding: 6px 12px; text-align: center; align-self: center; max-width: 760px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; }
 .spacer { flex: 1; }
 .ico { display: inline-block; width: 20px; height: 20px; background-size: 100% 100%; flex-shrink: 0; vertical-align: middle; }
@@ -406,6 +408,8 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .fitem .lab b { font: 400 11px var(--pixel); color: var(--head); }
 .fitem .lab small { font-size: 17px; line-height: 1; }
 .fitem .n { text-align: center; font: 400 14px var(--pixel); }
+/* the world names between the ship groups sit on a plate so they read over the sky */
+.flist > h4 { justify-self: start; align-self: flex-start; font: 400 12px var(--pixel); letter-spacing: 2px; color: #fff4dc; background: rgba(28, 16, 10, 0.85); border: 3px solid #6b3f22; padding: 4px 10px; margin: 8px 0 2px; }
 .fsum .pics .fs { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 4px; border: 2px dashed transparent; cursor: pointer; }
 .fsum .pics .fs:hover, .fsum .pics .fs:focus-visible { border-color: var(--red); }
 .howto { display: flex; flex-direction: column; gap: 10px; text-align: left; }
@@ -508,8 +512,8 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .aimbar { font-size: 17px; padding: 2px 6px; }
   .banner { top: 30%; width: 92%; }
   .worldpick { grid-template-columns: 1fr 1fr; }
-  .fitem { grid-template-columns: 96px 1fr 46px 26px 46px; gap: 4px; }
-  .fitem .shippic { max-width: 96px; height: auto; }
+  .fitem { grid-template-columns: 64px minmax(0, 1fr) 44px 22px 44px; gap: 4px; }
+  .fitem .shippic { max-width: 64px; height: auto; }
   .legend { grid-template-columns: 1fr; }
   .talk .say { font-size: 20px; }
   .talk .face canvas { width: 48px; height: 74px; }
