@@ -1,19 +1,13 @@
-// Online 1v1, the plain parts: the room server's address, room codes and the
-// connection with its reconnecting. The screens are in main.js.
+// Online 1v1, the plain parts: where the rooms are, room codes and the connection
+// with its reconnecting. The screens are in main.js.
 //
-// ROOM_SERVER is filled in when the rooms Worker is published (see PLAN.md):
-// until then online play says the server isn't set up yet.
+// The rooms live on the game's own site (wss://<site>/rooms/...: a Pages Function hands the
+// socket to the room server), so the game never talks to any other address.
 
-export const ROOM_SERVER = '';
-
-/** The server to use: the published one, or a local `wrangler dev` when the page itself runs on the PC. */
+/** The rooms' address on the site the game came from (ws:// on the PC, wss:// when published). */
 export function serverFor(loc = globalThis.location) {
-  const host = loc?.hostname || '';
-  if (host === '127.0.0.1' || host === 'localhost') {
-    const q = new URLSearchParams(loc.search || '');
-    if (q.get('rooms') === 'local') return 'ws://127.0.0.1:8787';
-  }
-  return ROOM_SERVER;
+  if (!loc?.host || !/^https?:$/.test(loc.protocol || '')) return '';
+  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/rooms`;
 }
 
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -34,7 +28,7 @@ export function createLink({ base, on, WS = globalThis.WebSocket, now = () => Da
   function detach() { if (!ws) return; const w = ws; ws = null; w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch { /* gone */ } }
   function connect() {
     if (done) return;
-    const url = base + (token && code ? `/join/${code}?seat=${token}` : path);
+    const url = base + (token && code ? `/${code}?seat=${token}` : path);
     let w;
     try { w = new WS(url); } catch { dropped(); return; }
     ws = w;

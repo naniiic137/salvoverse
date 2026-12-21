@@ -1,57 +1,19 @@
-// Salvoverse's online 1v1 rooms: a Worker and one Durable Object per room code.
-//   wss://<this worker>/create        make a room (the code is made here) and take its first seat
-//   wss://<this worker>/join/CODE     join a room (?seat=TOKEN takes back your seat after a dropped connection)
-// The rules are in room.js (the server holds both fleets and checks every shot). Nothing is logged, and nothing personal is kept.
+// Salvoverse's online 1v1 rooms: one Durable Object per room code, in a Worker with NO public
+// address (workers_dev = false, no routes). Players reach it only through the game's own site:
+// the Pages Function functions/rooms/[[path]].js (see front.js) forwards the socket here through
+// a Durable Object binding. The rules are in room.js (the server holds both fleets and checks
+// every shot). Nothing is logged, and nothing personal is kept.
 
 import { DurableObject } from 'cloudflare:workers';
 import * as R from './room.js';
+import { refuse } from './front.js';
 
 const rnd32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const makeId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const makeSeed = () => (rnd32() & 0x7fffffff) || 1;
 
-/** A socket that only says why it can't come in, then closes (the browser can read a message, not an HTTP status). */
-function refuse(why) {
-  const [client, server] = Object.values(new WebSocketPair());
-  server.accept();
-  server.send(JSON.stringify({ t: 'error', why }));
-  server.close(4000, why);
-  return new Response(null, { status: 101, webSocket: client });
-}
-
-// per Worker instance, in memory only: no address is ever stored. Coming back to your seat after a drop
-// retries every 1.5 s, so it gets a wider gate (a made-up seat token only buys the wider gate, never a seat).
-const gate = R.createGate(), backGate = R.createGate({ per: 60 });
-
-export default {
-  async fetch(req, env) {
-    if (!R.originOk(req.headers.get('Origin'))) return new Response('not allowed', { status: 403 });
-    if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return new Response('websockets only', { status: 426 });
-    const url = new URL(req.url);
-    const back = /^[0-9a-f]{24}$/.test(url.searchParams.get('seat') || '');
-    if (!(back ? backGate : gate).allow(req.headers.get('CF-Connecting-IP') || '', Date.now())) return refuse('slow');
-    const nick = R.cleanNick(url.searchParams.get('nick') || '');
-    if (url.pathname === '/create') {
-      for (let i = 0; i < 6; i++) { // a code already in use: try another
-        const code = R.makeCode(crypto.getRandomValues(new Uint8Array(24)));
-        if (!code) continue;
-        const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-        const res = await stub.fetch(new Request(`https://room/${code}?make=1&nick=${encodeURIComponent(nick)}`, req));
-        if (res.status !== 409) return res;
-      }
-      return new Response('busy, try again', { status: 503 });
-    }
-    const m = url.pathname.match(/^\/join\/([^/]{1,12})$/);
-    if (m) {
-      const code = m[1].toUpperCase();
-      if (!R.isCode(code)) return refuse('badcode');
-      const seat = /^[0-9a-f]{24}$/.test(url.searchParams.get('seat') || '') ? url.searchParams.get('seat') : '';
-      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-      return stub.fetch(new Request(`https://room/${code}?seat=${seat}&nick=${encodeURIComponent(nick)}`, req));
-    }
-    return new Response('not found', { status: 404 });
-  },
-};
+// the Worker answers nothing itself (it has no address anyway): only the Room objects do, through the binding
+export default { fetch: () => new Response('not found', { status: 404 }) };
 
 export class Room extends DurableObject {
   constructor(ctx, env) {

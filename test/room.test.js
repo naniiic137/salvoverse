@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import * as R from '../rooms/src/room.js';
 import { cleanCode, isCode, serverFor, createLink } from '../public/js/net.js';
 import { PLACES } from './helpers.js';
+import { front } from '../rooms/src/front.js';
+import { onRequest } from '../functions/rooms/[[path]].js';
 
 let ids = 0;
 const makeId = () => (++ids).toString(16).padStart(24, '0');
@@ -32,8 +34,9 @@ test('room codes and the origins allowed in', () => {
   for (const ok of ['https://salvoverse.pages.dev', 'http://127.0.0.1:8791', 'http://localhost']) assert.ok(R.originOk(ok), ok);
   for (const bad of ['https://evil.example', 'http://salvoverse.pages.dev', 'https://salvoverse.pages.dev.evil.example', '', null]) assert.ok(!R.originOk(bad), String(bad));
   assert.equal(cleanCode(' ab-cd e1 '), 'ABCDE'); assert.ok(isCode('ABCDE')); assert.ok(!isCode('ABCD0'));
-  assert.equal(serverFor({ hostname: 'salvoverse.pages.dev', search: '' }), '');
-  assert.equal(serverFor({ hostname: '127.0.0.1', search: '?rooms=local' }), 'ws://127.0.0.1:8787');
+  assert.equal(serverFor({ protocol: 'https:', host: 'salvoverse.pages.dev' }), 'wss://salvoverse.pages.dev/rooms', 'the rooms are on the game site itself');
+  assert.equal(serverFor({ protocol: 'http:', host: '127.0.0.1:8791' }), 'ws://127.0.0.1:8791/rooms');
+  assert.equal(serverFor({ protocol: 'file:', host: '' }), '', 'a saved copy has no rooms');
 });
 
 test('messages are checked: types, sizes, numbers, ship ids, captains', () => {
@@ -170,7 +173,7 @@ test('the browser link reconnects to the same seat after a drop (fake socket and
   made[0].onclose();
   assert.equal(got.at(-1), 'retrying');
   now = 2500; pending.shift()();
-  assert.equal(made[1].url, `wss://x/join/ABCDE?seat=${'a'.repeat(24)}`);
+  assert.equal(made[1].url, `wss://x/ABCDE?seat=${'a'.repeat(24)}`);
   made[1].onmessage({ data: JSON.stringify({ t: 'room', token: 'a'.repeat(24), code: 'ABCDE' }) });
   assert.ok(got.includes('open'));
 });
@@ -203,4 +206,48 @@ test('the link gives up (no endless reconnect) when another tab takes the seat',
   made[0].onclose({ code: 4001 });
   assert.deepEqual(got, ['fail:replaced']);
   assert.equal(made.length, 1);
+});
+
+test('the /rooms door on the site (Pages Function) hands sockets to the room objects through the binding', async () => {
+  const calls = [];
+  const ns = {
+    idFromName: (n) => `id:${n}`,
+    get: (id) => ({ fetch: async (r) => { calls.push({ id, url: r.url }); return new Response(id === 'id:TAKEN' ? 'taken' : 'ok', { status: id === 'id:TAKEN' ? 409 : 200 }); } }),
+  };
+  const env = { ROOMS: ns };
+  const deny = (why) => new Response(why, { status: 499 });
+  let ip = 0;
+  const req = (path, { origin = 'https://salvoverse.pages.dev', ws = true, addr } = {}) => new Request(`https://salvoverse.pages.dev${path}`, { headers: { Origin: origin, ...(ws ? { Upgrade: 'websocket' } : {}), 'CF-Connecting-IP': addr || `10.0.0.${++ip}` } });
+  assert.equal((await front(req('/rooms/new', { origin: 'https://evil.example' }), env, { deny })).status, 403);
+  assert.equal((await front(req('/rooms/new', { ws: false }), env, { deny })).status, 426);
+  assert.equal(await (await front(req('/rooms/new'), {}, { deny })).text(), 'unreachable', 'no binding: a clear refusal');
+  // a new room: the code is made from the random bytes; a code in use is skipped
+  let n = 0;
+  const random = () => (n++ === 0 ? Uint8Array.from([18, 25, 10, 10, 19]) : Uint8Array.from([0, 1, 2, 3, 4]));
+  const taken = { ROOMS: { ...ns, idFromName: (c) => (c === R.makeCode([18, 25, 10, 10, 19]) ? 'id:TAKEN' : `id:${c}`) } };
+  const made = await front(req('/rooms/new?nick=Ann'), taken, { deny, random });
+  assert.equal(made.status, 200);
+  assert.match(calls.at(-1).url, /^https:\/\/room\/ABCDE\?make=1&nick=Ann$/);
+  // joining: the code is checked, a seat token is passed on only when it looks like one
+  assert.equal(await (await front(req('/rooms/abc0e'), env, { deny })).text(), 'badcode');
+  await front(req('/rooms/abcde?seat=' + 'f'.repeat(24)), env, { deny });
+  assert.equal(calls.at(-1).url, `https://room/ABCDE?seat=${'f'.repeat(24)}&nick=`);
+  await front(req('/rooms/abcde?seat=<script>&nick=%3Cb%3E'), env, { deny });
+  assert.equal(calls.at(-1).url, 'https://room/ABCDE?seat=&nick=b');
+  assert.equal((await front(req('/rooms/ABCDE/extra'), env, { deny })).status, 404);
+  // too many tries from one address
+  let last;
+  for (let k = 0; k < 25; k++) last = await front(req('/rooms/ABCDE', { addr: '10.9.9.9' }), env, { deny });
+  assert.equal(await last.text(), 'slow');
+  // the Pages Function is only that door
+  assert.equal((await onRequest({ request: req('/rooms/new', { origin: 'https://evil.example' }), env })).status, 403);
+});
+
+test('the game talks to no other address: no worker links, connect-src is the site itself', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const f of ['public/_headers', 'public/js/net.js', 'public/js/main.js', 'wrangler.jsonc', 'rooms/wrangler.jsonc', 'rooms/src/index.js', 'rooms/src/front.js', 'PLAN.md', 'README.md']) assert.doesNotMatch(read(f), /workers\.dev/, f);
+  assert.match(read('public/_headers'), /connect-src 'self';/);
+  assert.match(read('rooms/wrangler.jsonc'), /"workers_dev": false/);
+  assert.match(read('wrangler.jsonc'), /"script_name": "salvoverse-rooms"/);
 });

@@ -1,7 +1,12 @@
-// Salvoverse is plain files: Cloudflare Pages serves public/ as it is (with public/_headers).
-// Publish (not done yet: see PLAN.md):  npx wrangler pages deploy public --project-name salvoverse --branch main
+// Salvoverse is plain files: Cloudflare Pages serves public/ as it is (with public/_headers),
+// plus one Pages Function, functions/rooms/[[path]].js, the door to the online rooms.
+// The rooms live in the "salvoverse-rooms" Worker (folder rooms/), which has no public address:
+// this site reaches its Room objects through the Durable Object binding below.
+// Publish (not done yet: see PLAN.md): first the Worker (cd rooms && npx wrangler deploy), then
+//   npx wrangler pages deploy public --project-name salvoverse --branch main   (from this folder)
 {
   "name": "salvoverse",
   "pages_build_output_dir": "public",
-  "compatibility_date": "2026-12-01"
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room", "script_name": "salvoverse-rooms" }] }
 }

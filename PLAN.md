@@ -60,11 +60,12 @@ Touch / mouse: tap. Phone: one grid at a time, tabs or swipe to switch, 44 px+ t
 
 ## 3. Online 1v1 (rooms/)
 
-- A Worker (`salvoverse-rooms`) with one Durable Object per 5-letter room code (same pattern as stackfall's rooms: SQLite-backed DO, free plan, hibernating sockets, ping auto-answers, no logs).
+- A Worker (`salvoverse-rooms`) with one Durable Object per 5-letter room code (SQLite-backed DO, free plan, hibernating sockets, ping auto-answers, no logs). **The Worker has no public address at all** (`workers_dev: false`, no routes, no preview links).
+- Players only ever talk to the game's own site: `wss://salvoverse.pages.dev/rooms/new` (make a room) and `wss://salvoverse.pages.dev/rooms/CODE` (join; `?seat=TOKEN` to come back). A **Pages Function**, `functions/rooms/[[path]].js` (the logic is in `rooms/src/front.js`), checks the origin, limits tries per address (in memory only), and hands the socket to the room's Durable Object through the `ROOMS` Durable Object binding in the root `wrangler.jsonc` (`script_name: "salvoverse-rooms"`). The page's CSP is `connect-src 'self'`.
 - **The server runs the match** with the same `public/js/rules.js` (wrangler bundles it). Both fleets stay on the server; every placement, shot and power is checked there; each player is only sent `viewFor(their seat)` plus their own private event details. Nobody can read the other fleet from the browser.
 - Flow: create (host gets a code) → join → host picks world, rules and (optionally) a custom fleet → both Ready → each picks a captain and places → server checks and starts → shots → result, score kept in the room → Rematch.
 - Reconnect: a dropped player keeps the seat for 45 s and gets the battle state again. Leaving mid-battle gives the other side the win. Empty rooms are wiped after 20 minutes. No accounts, nothing stored after the room ends; only an optional 16-character nickname. Rate limit per socket; messages over 4 KB refused; only the live site and 127.0.0.1/localhost may connect.
-- Until it is published, `ROOM_SERVER` in `public/js/net.js` is empty and the Online screen says the server isn't switched on (everything else works). Local test: `cd rooms && npx wrangler dev --ip 127.0.0.1 --port 8787`, then open `http://127.0.0.1:8791/?rooms=local`.
+- The page finds the rooms from its own address (`serverFor()` in `public/js/net.js`), so there is nothing to fill in when publishing. A saved copy (file://) says online play needs the website. Local test: `cd rooms && npx wrangler dev --ip 127.0.0.1 --port 8787`, then from the repo root `npx wrangler pages dev public --ip 127.0.0.1 --port 8791` (it finds the dev Worker's Room objects) and open `http://127.0.0.1:8791`. (`npm start` serves the game without rooms: Online then says it can't reach the room server.)
 
 ## 4. Files
 
@@ -82,7 +83,8 @@ public/            the whole game (served as it is)
   js/audio.js      WebAudio blips   js/ui.js  small helpers + controller   js/net.js  online link
   js/demo.js       ready-made scenes for screenshots (?demo=battle&world=orbit&theme=light)
   js/data/         worlds, captains, ships, powers, bosses
-rooms/             the online Worker (src/index.js shell, src/room.js rules) + wrangler.jsonc
+rooms/             the online Worker (src/index.js: the Room object, src/room.js: the rules of a room, src/front.js: the door) + wrangler.jsonc
+functions/rooms/   the Pages Function at /rooms/* (the door to the rooms, on the game's own site)
 scripts/serve.mjs  local server with the real headers (npm start → http://127.0.0.1:8791)
 scripts/shots.mjs  hidden-Chrome screenshots at phone/PC sizes (no packages)
 scripts/icons.mjs  makes the icons
@@ -114,9 +116,9 @@ Plain files, no build step, no npm packages. Bump `VERSION` in `public/js/versio
 
 ## 8. What the release needs (not done here)
 
-1. **Worker** `salvoverse-rooms` (folder `rooms/`): `npx wrangler deploy` from `rooms/` with `CLOUDFLARE_ACCOUNT_ID` set. Suggested account: the **main** account (same pattern as `stackfall-rooms`; it uses no cron trigger, only a Durable Object). It creates the `Room` Durable Object class (migration `v1`, SQLite).
-2. Put the Worker's address into `ROOM_SERVER` in `public/js/net.js` (`wss://salvoverse-rooms.<account subdomain>.workers.dev`).
-3. In `public/_headers`, narrow `connect-src` from `wss://*.workers.dev` to that exact address (keep `ws://127.0.0.1:8787` only if wanted for local testing).
-4. **Pages** project **`salvoverse`** on the same account: `npx wrangler pages deploy public --project-name salvoverse --branch main` (from the repo root). The Worker only accepts sockets from `https://salvoverse.pages.dev` (and the PC); if the Pages name changes, change `originOk` in `rooms/src/room.js` too (and its test).
+1. **Worker first:** `salvoverse-rooms` (folder `rooms/`): `npx wrangler deploy` from `rooms/` with `CLOUDFLARE_ACCOUNT_ID` set. Suggested account: the **main** account (it uses no cron trigger, only a Durable Object). It creates the `Room` Durable Object class (migration `v1`, SQLite). `workers_dev` is `false` and there are no routes: the Worker gets **no public address**.
+2. Nothing to fill in: the page connects to `/rooms/...` on its own site.
+3. `public/_headers` already allows only `connect-src 'self'` (no other address).
+4. **Then the Pages** project **`salvoverse`** on the same account: `npx wrangler pages deploy public --project-name salvoverse --branch main` from the repo root (the root `wrangler.jsonc` carries the `ROOMS` Durable Object binding to `salvoverse-rooms`, and `functions/` is deployed with it). Check in the dashboard that the binding shows under the Pages project's settings. The rooms only accept sockets from `https://salvoverse.pages.dev` (and the PC); if the Pages name changes, change `originOk` in `rooms/src/room.js` too (and its test).
 5. Bump `salvoverse-v1` in `sw.js` if anything changes after the first deploy.
 6. GitHub repo: not created yet (the folder is a local git repo with commits).

@@ -932,14 +932,14 @@ function onlineScreen(prefill = '') {
   code.addEventListener('input', () => { code.value = cleanCode(code.value); });
   const keepNick = () => { P.nick = nick.value.slice(0, 16); save(); };
   const el = h('div.screen.online', {}, header('Online 1v1', titleScreen),
-    server ? null : h('p.warnbox', { text: 'The room server is not switched on yet, so online play can\'t connect. Everything else works offline.' }),
+    server ? null : h('p.warnbox', { text: 'Online play only works on the game\'s own website. Everything else works offline.' }),
     h('section', {}, h('h3', { text: 'Your name' }), nick),
-    h('section', {}, h('h3', { text: 'Start a room' }), h('p', { text: 'You get a 5-letter code to give your friend. You pick the world and rules.' }), btn('Create a room', () => { keepNick(); connect('/create'); }, 'gold')),
-    h('section', {}, h('h3', { text: 'Join a room' }), h('div.row', {}, code, btn('Join', () => { keepNick(); if (!isCode(code.value)) { toast('A room code is 5 letters/numbers.'); return; } connect(`/join/${code.value}`); }))),
+    h('section', {}, h('h3', { text: 'Start a room' }), h('p', { text: 'You get a 5-letter code to give your friend. You pick the world and rules.' }), btn('Create a room', () => { keepNick(); connect('/new'); }, 'gold')),
+    h('section', {}, h('h3', { text: 'Join a room' }), h('div.row', {}, code, btn('Join', () => { keepNick(); if (!isCode(code.value)) { toast('A room code is 5 letters/numbers.'); return; } connect(`/${code.value}`); }))),
     h('p.hint', { text: 'No accounts. The server keeps both fleets hidden and checks every shot, and forgets the room when you leave.' }));
   show('online', el);
   function connect(path) {
-    if (!server) { toast('Online play isn\'t switched on yet.'); return; }
+    if (!server) { toast('Online play only works on the game\'s own website.'); return; }
     net?.close();
     const room = { meta: null, view: null };
     let session = null, battle = null, placed = false;
@@ -958,7 +958,7 @@ function onlineScreen(prefill = '') {
         else if (m.t === 'back') toast('They are back.');
       },
       state(s) { toast(s === 'retrying' ? 'Connection lost: trying again…' : 'Connected again.'); },
-      fail(why) { toast({ unreachable: 'Can\'t reach the room server.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
+      fail(why) { toast({ unreachable: navigator.onLine === false ? 'You are offline: online play needs a connection.' : 'Can\'t reach the room server.', tryagain: 'The room server is busy: try again.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.', tryagain: 'The room server is busy: try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
     } });
     net.link = link;
     link.open(`${path}?nick=${encodeURIComponent(P.nick || '')}`);
