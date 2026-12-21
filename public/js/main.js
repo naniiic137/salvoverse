@@ -14,7 +14,7 @@ const aiHistory = {};
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
 import { SETTINGS, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
 import { loadProgress, saveProgress, wipeProgress, saveMatch, loadMatch, clearMatch, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
-import { paintCaptain } from './sprites.js';
+import { paintCaptain, headCanvas } from './sprites.js';
 import { shipIcon } from './shipart.js';
 import { createBoard } from './board.js';
 import { sfx, setSound, unlock } from './audio.js';
@@ -124,11 +124,11 @@ addEventListener('pointerdown', () => unlock(), { once: false, passive: true });
 
 /** A captain sprite canvas that animates while it is on screen. */
 const liveSprites = new Set();
-function sprite(id, look, size = 3, { boss = false, pose = '', flip = false } = {}) {
+function sprite(id, look, size = 3, { boss = false, pose = '', flip = false, shadow = false } = {}) {
   const c = h('canvas.sprite', { width: 24 * size, height: 39 * size, 'aria-hidden': 'true' });
-  c._spr = { id, look, boss, pose, flip, until: 0 };
+  c._spr = { id, look, boss, pose, flip, shadow, until: 0 };
   liveSprites.add(c);
-  paintCaptain(c, id, look, 0, { boss, still: true, pose, flip });
+  paintCaptain(c, id, look, 0, { boss, still: true, pose, flip, shadow });
   return c;
 }
 /** Sets a captain's pose for a while (cheer on a hit, flinch when hit, angry when a ship sinks). */
@@ -139,10 +139,17 @@ function tickSprites(t) {
     if (!c.isConnected) { liveSprites.delete(c); continue; }
     const s = c._spr;
     if (s.until && performance.now() > s.until) { s.pose = s.rest || ''; s.until = 0; }
-    paintCaptain(c, s.id, s.look, still ? 0 : t, { boss: s.boss, still, pose: s.pose, flip: s.flip });
+    paintCaptain(c, s.id, s.look, still ? 0 : t, { boss: s.boss, still, pose: s.pose, flip: s.flip, shadow: s.shadow });
   }
 }
 const capSprite = (id, size, o = {}) => { const c = captainById(id); return sprite(id, c.look, size, o); };
+/** A still head-and-shoulders portrait (captain id, or 'boss-<id>'), for ribbons, chips and lists. */
+function head(id, scale = 2, o = {}) {
+  const c = h('canvas.head', { 'aria-hidden': 'true' });
+  if (typeof id === 'string' && id.startsWith('boss-')) { const b = bossById(id.slice(5)); if (b) headCanvas(c, id, b.look, { boss: true, scale, ...o }); }
+  else { const cap = captainById(id); if (cap) headCanvas(c, id, cap.look, { scale, ...o }); }
+  return c;
+}
 const bossSprite = (id, size, o = {}) => { const b = bossById(id); return sprite(`boss-${id}`, b.look, size, { boss: true, ...o }); };
 function shipPic(id, cell = 8, water = false) { const c = h('canvas.shippic', { 'aria-hidden': 'true' }); shipIcon(c, shipById(id), cell, { water }); return c; }
 const backBtn = (onClick, label = 'Back') => { const b = btn(h('span.lab2', {}, icon('back'), label), onClick, 'ghost'); b.dataset.back = '1'; return b; };
@@ -205,7 +212,7 @@ function titleScreen() {
         btn(h('span.lab2', {}, icon('hammer'), 'Fleet'), () => fleetEditor(() => titleScreen()), 'ghost'),
         btn(h('span.lab2', {}, icon('gear'), 'Settings'), () => settingsScreen(() => titleScreen()), 'ghost'))),
     h('p.ver', { text: `v${VERSION}` }),
-    ctl([[['↑', '↓'], 'Choose', '✚'], [['Enter'], 'Select', 'A']], [['Tap', 'Choose']]),
+    ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A']], [['Tap', 'Choose']]),
   );
   show('title', el, { world: WORLDS[0], frame: tickSprites, sceneExtra: titleShip });
 }
@@ -279,7 +286,7 @@ function campaignScreen(focusWorld = null) {
   }
   paintSide();
   const el = h('div.screen.campaign', {}, header('World map', titleScreen), h('div.mapwrap', {}, box, side),
-    ctl([[['Arrows'], 'Choose a world', '✚'], [['Enter'], 'Open it', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap again', 'Open it']]));
+    ctl([[['Arrows'], 'Choose a world', 'dpad'], [['Enter'], 'Open it', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap again', 'Open it']]));
   const still = () => motion() === 'still' || S.anim === 'off';
   show('campaign', el, { world: WORLDS[sel], keys: (e) => {
     if (!e.key.startsWith('Arrow') || !document.activeElement?.classList.contains('mapnode')) return false;
@@ -491,7 +498,7 @@ function setupScreen(mode) {
     h('section', {}, h('h3', { text: 'World' }), grid, preview),
     h('section', {}, h('h3', { text: 'Rules' }), rows),
     h('div.row.sticky', {}, btn(h('span.lab2', {}, icon('people'), 'Next: captains'), go, 'gold')),
-    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Pick / change', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap a rule', 'Change it']]));
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Pick / change', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap a rule', 'Change it']]));
   show(mode, el, { world: worldById(worldId) });
 }
 
@@ -567,7 +574,7 @@ function captainScreen({ world, ids = null, mode, title, onBack, onPick }) {
   }
   paint();
   const el = h('div.screen.captains', {}, header(title, onBack), h('div.capwrap', {}, grid, detail),
-    ctl([[['Arrows'], 'Look at captains', '✚'], [['Enter'], 'Choose', 'A'], backKeys], [['Tap', 'Look'], ['Tap again', 'Choose']]));
+    ctl([[['Arrows'], 'Look at captains', 'dpad'], [['Enter'], 'Choose', 'A'], backKeys], [['Tap', 'Look'], ['Tap again', 'Choose']]));
   show('captains', el, { world: world || cur.world, frame: tickSprites });
 }
 
@@ -646,7 +653,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
         tray,
         h('div.tools', {}, rotBtn, flipBtn, tool('auto', 'Auto-place', 'A', auto), tool('clear', 'Clear', '', clear, 'ghost')),
         h('div.row.go', {}, readyBtn))),
-    ctl([[['Arrows'], 'Move', '✚'], [['Enter'], 'Place', 'A'], [['R'], 'Rotate', 'Y'], [['F'], 'Flip'], [['A'], 'Auto-place'], [['N'], 'Next ship', 'LB/RB'], backKeys], [['Tap ship', 'Pick it'], ['Tap grid', 'Place'], ['Tap placed', 'Lift it']]));
+    ctl([[['Arrows'], 'Move', 'dpad'], [['Enter'], 'Place', 'A'], [['R'], 'Rotate', 'Y'], [['F'], 'Flip'], [['A'], 'Auto-place'], [['N'], 'Next ship', 'LB/RB'], backKeys], [['Tap ship', 'Pick it'], ['Tap grid', 'Place'], ['Tap placed', 'Lift it']]));
   paintTray();
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   const resize = () => board.fit(world, S.labels);
@@ -820,7 +827,7 @@ function battleScreen(session) {
     h('header.bar', {}, pauseBtn, turnBox, helpBtn),
     tabs, arena, aimBar,
     h('div.lower', {}, logBox, h('div.controls', {}, cancelBtn, rotBtn, fireBtn)),
-    ctl([[['Arrows'], 'Aim', '✚'], [['Enter'], 'Fire', 'A'], [['P'], 'Power', 'X'], [['R'], 'Turn', 'Y'], [['Tab'], 'Switch grid', 'LB/RB'], [['Esc'], 'Pause', 'Start']], [['Tap', 'Aim'], ['Tap again', 'Fire'], ['Swipe', 'Switch grid']]),
+    ctl([[['Arrows'], 'Aim', 'dpad'], [['Enter'], 'Fire', 'A'], [['P'], 'Power', 'X'], [['R'], 'Turn', 'Y'], [['Tab'], 'Switch grid', 'LB/RB'], [['Esc'], 'Pause', 'Start']], [['Tap', 'Aim'], ['Tap again', 'Fire'], ['Swipe', 'Switch grid']]),
   );
   x.mount?.(el);
 
@@ -838,8 +845,7 @@ function battleScreen(session) {
     foeName.textContent = session.mode === 'hotseat' ? `P${2 - session.seat} ${nm(vv.foe, false)}` : session.names[1 - (session.seat || 0)] || nm(vv.foe, false);
     // whose turn: the banner line, the lit grid, the dimmed one
     const foeN = foeName.textContent;
-    const tb = turnBanner({ mine, over: vv.over, won: vv.winner === vv.seat, foeName: foeN, mode: session.mode, turnSeat: vv.turn });
-    turnBox.replaceChildren(h(`span.plate${vv.over ? '' : mine ? '.teal' : '.red'}`, { text: tb.big }), h('span.shots', {}, ...Array.from({ length: Math.min(10, mine ? vv.shotsLeft : 0) }, () => h('i'))));
+    paintRibbon(vv, mine, foeN);
     foeWrap.classList.toggle('active', !vv.over && vv.mine); foeWrap.classList.toggle('idle', !vv.over && !vv.mine);
     meWrap.classList.toggle('active', !vv.over && !vv.mine); meWrap.classList.toggle('idle', !vv.over && vv.mine && !isPhone());
     // your power: icon, name, state in words, the segmented meter
@@ -875,11 +881,13 @@ function battleScreen(session) {
     if (!ready) paintHud.saidReady = false;
   }
 
+  // the battle log: newest line on top, whole lines (the box is a whole number of lines tall), older ones scroll inside
   function pushLog(text, cls = '') {
     log.unshift({ text, cls });
     if (log.length > LOGMAX) log.pop();
-    const fits = isPhone() ? Math.max(2, Math.floor((logBox.clientHeight - 4) / 20)) : 4;
-    logBox.replaceChildren(...log.slice(0, fits || 4).map((l) => h(`p${l.cls ? `.${l.cls}` : ''}`, { text: l.text })));
+    logBox.prepend(h(`p${cls ? `.${cls}` : ''}`, { text }));
+    while (logBox.children.length > LOGMAX) logBox.lastChild.remove();
+    logBox.scrollTop = 0;
   }
   const cellName = (cx, cy) => `${'ABCDEFGHIJKLMNOP'[cx]}${cy + 1}`;
   const shared = session.mode === 'hotseat';
@@ -1027,18 +1035,27 @@ function battleScreen(session) {
     setTimeout(() => session.afterPlay(), delay + beat() * 0.3 + 60);
     void by;
   }
-  /** The big ribbon: whose turn it is now. */
-  let bannerEl = null;
-  function showBanner() {
-    const vv = v(), mine = vv.mine && !locked;
-    const tb = turnBanner({ mine, over: vv.over, won: vv.winner === vv.seat, foeName: foeName.textContent, mode: session.mode, turnSeat: vv.turn, shots: vv.shotsLeft });
-    bannerEl?.remove();
-    const s = Math.max(2, Math.min(isPhone() ? 4 : 6, Math.floor((Math.min(innerWidth, 1100) * 0.8) / (tb.big.length * 6 + 4))));
-    bannerEl = h(`div.banner${!vv.over && !mine && !shared ? '.foe' : ''}`, { 'aria-hidden': 'true' }, h('div.ribbon', {}, textCanvas(tb.big, { s, col: '#fff4dc', shadow: '#24140c', outline: null, pad: 0 })), h('small', { text: tb.small }));
-    el.append(bannerEl);
-    const b = bannerEl;
-    setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 320); }, vv.over ? P_().banner * 2 : P_().banner);
+  /**
+   * The turn ribbon above the grids (never over them): whose turn, that captain's little portrait,
+   * a readable line inside, and your shots left. It slides in when the turn changes.
+   */
+  let ribbonKey = '';
+  function paintRibbon(vv, mine, foeN) {
+    const tb = turnBanner({ mine, over: vv.over, won: vv.winner === vv.seat, foeName: foeN, mode: session.mode, turnSeat: vv.turn, shots: vv.shotsLeft });
+    const key = `${vv.over}|${vv.winner}|${vv.turn}|${mine}|${tb.big}`;
+    const pips = h('span.shots', { 'aria-label': `${mine ? vv.shotsLeft : 0} shots left` }, ...Array.from({ length: Math.min(10, mine && !vv.over ? vv.shotsLeft : 0) }, () => h('i')));
+    if (key === ribbonKey && turnBox.firstChild) { turnBox.querySelector('.shots')?.replaceWith(pips); turnBox.querySelector('.rib small').textContent = tb.small; return; }
+    ribbonKey = key;
+    // whose face: the side whose turn it is (on one device: the player whose turn it is)
+    const faceSeat = vv.over ? (vv.winner === vv.seat ? 'me' : 'foe') : mine || (shared && vv.turn === session.seat) ? 'me' : 'foe';
+    const faceId = faceSeat === 'me' ? vv.me.captain : vv.boss ? `boss-${vv.boss.id}` : vv.foe.captain;
+    const tone = vv.over ? (vv.winner === vv.seat || shared ? 'gold' : 'red') : faceSeat === 'me' ? 'teal' : 'red';
+    turnBox.replaceChildren(h(`div.rib.${tone}${vv.over ? '.end' : ''}`, { role: 'status' },
+      faceId ? h('span.face', {}, head(faceId, isPhone() ? 1 : 2, { flip: faceSeat === 'foe' })) : null,
+      h('span.words', {}, h('b', { text: tb.big }), h('small', { text: tb.small })), pips));
   }
+  /** The ribbon slides in again (a new turn or the end). */
+  function showBanner() { ribbonKey = ''; paintHud(); }
   function onTurnStart() {
     paintHud();
     showBanner();
@@ -1238,7 +1255,7 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
       finals ? btn(h('span.lab2', {}, icon('eye'), 'See the boards'), () => finals.el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }), 'teal') : null,
       btn(online ? 'Leave room' : 'Back', back, 'ghost')),
     finals?.el,
-    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Select', 'A']]),
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A']]),
   );
   show('result', el, { frame: (t) => { tickSprites(t); finals?.draw(t); } });
   if (finals) { cur.resize = finals.fit; requestAnimationFrame(finals.fit); }
@@ -1248,8 +1265,8 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
 // Settings, how to play, fleet editor
 // =====================================================================
 function settingRow(d, value, set) {
-  // toggles are pixel switches; choices are steppers (◀ value ▶): tap steps on, Shift / ← steps back
-  const inner = d.type === 'toggle' ? [h('span.sw2', {}, h('i'), h('b', { text: value ? 'ON' : 'OFF' }))] : [h('span.arr', { text: '◀' }), h('span.vt', { text: choiceLabel(d, value) }), h('span.arr', { text: '▶' })];
+  // toggles are pixel switches; choices are steppers (arrow, value, arrow): tap steps on, Shift / the left end / Left steps back
+  const inner = d.type === 'toggle' ? [h('span.sw2', {}, h('i'), h('b', { text: value ? 'ON' : 'OFF' }))] : [h('span.arr', {}, icon('tril')), h('span.vt', { text: choiceLabel(d, value) }), h('span.arr', {}, icon('trir'))];
   const b = h(`button.val${d.type === 'toggle' ? '.toggle' : ''}`, { type: 'button', 'aria-label': `${d.label}: ${choiceLabel(d, value)}`, on: { click: (e) => {
     const r = b.getBoundingClientRect(), back = e.shiftKey || (d.type !== 'toggle' && e.clientX && e.clientX < r.left + r.width / 3);
     set(nextChoice(d, value, back ? -1 : 1)); sfx.click(); setTimeout(() => document.querySelector(`[data-key="${d.key}"] .val`)?.focus(), 0);
@@ -1292,7 +1309,7 @@ function settingsBody(onChange) {
 }
 function settingsScreen(back) {
   show('settings', h('div.screen.settingsS', {}, header('Settings', back), h('div.panel', {}, settingsBody()),
-    ctl([[['↑', '↓'], 'Choose', '✚'], [['←', '→'], 'Change', '✚'], [['Enter'], 'Change', 'A'], backKeys], [['Tap', 'Change'], ['Tap ◀', 'Step back']])));
+    ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Enter'], 'Change', 'A'], backKeys], [['Tap', 'Change'], ['Tap left end', 'Step back']])));
 }
 function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', {}, h('span.plate', { text: 'Settings' })), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose }); }
 
@@ -1317,7 +1334,7 @@ function howtoScreen(back) {
     h('section', {}, h('h3', { text: 'Hazards' }), ...Object.values(HAZARDS).filter((z, i, a) => a.findIndex((q) => q.text === z.text) === i).map((z) => h('div.popexp', {}, h('div.hz', {}, icon(z.icon, 'huge'), h('p', {}, h('b', { text: `${z.name}: ` }), z.text))))),
     h('section', {}, h('h3', { text: 'Powers' }), h('p', { text: CHARGE_RULE }), powerCard('fishfinder'), powerCard('railtorpedo'), powerCard('inkcloud'), more, showAll),
     howtoBody(),
-    ctl([[['↑', '↓'], 'Scroll'], backKeys])));
+    ctl([[['Up', 'Down'], 'Scroll'], backKeys])));
 }
 function howtoModal(onClose) { const m = modal(h('div.setmodal', {}, howtoBody(), btn('Got it', () => m.close(), 'gold')), { onClose }); }
 
@@ -1337,7 +1354,7 @@ function fleetEditor(back) {
       if (s.world !== wid) { wid = s.world; out.push(h('h4', { text: worldById(wid).name })); }
       const n = fleet.filter((x) => x === s.id).length;
       out.push(h('div.fitem', {}, shipPic(s.id, isPhone() ? 14 : 20, true), h('div.lab', {}, h('b', { text: s.name }), h('small', { text: `${s.size} cell${s.size > 1 ? 's' : ''} · ${s.blurb}` })),
-        btn('−', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } }, 'ghost sq'),
+        btn('-', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } }, 'ghost sq'),
         h('span.n', { text: String(n) }),
         btn('+', () => { if (fleet.length >= 12) { toast('12 ships at most.'); return; } fleet.push(s.id); P.fleet = [...fleet]; save(); paint(); }, 'sq')));
       return out;
@@ -1346,7 +1363,7 @@ function fleetEditor(back) {
   paint();
   sum.classList.add('panel');
   show('fleet', h('div.screen.fleetS', {}, header('Fleet editor', back), sum, h('p.hint', { text: `${FLEET_SHIPS.length} ships and creatures to pick from (${SHIPS.length - FLEET_SHIPS.length} boss flagships stay with their bosses).` }), list,
-    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Add / remove', 'A'], backKeys], [['+ / −', 'Add or remove'], ['Tap a ship above', 'Take it out']])));
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Add / remove', 'A'], backKeys], [['+ / -', 'Add or remove'], ['Tap a ship above', 'Take it out']])));
 }
 
 // =====================================================================

@@ -103,7 +103,7 @@ export function practiceScreen(api) {
     h('p.warnbox', { text: 'Practice never counts: no campaign progress, no unlocks, no Gauntlet records. Its settings are kept for practice only.' }),
     h('div.panel', {}, body),
     h('div.row.sticky', {}, btn('Start practice', () => go(api, cfg), 'gold')),
-    ctl([[['↑', '↓'], 'Choose', '✚'], [['←', '→'], 'Change', '✚'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
+    ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
   show('practice', el, { world: worldById(cfg.world) });
 }
 
@@ -186,7 +186,7 @@ function go(api, cfg, restore = null) {
 
     function panel() {
       const box = h('div.cheat.panel.closed');
-      const toggleBtn = btn('Cheats ▾', () => { box.classList.toggle('closed'); toggleBtn.textContent = box.classList.contains('closed') ? 'Cheats ▾' : 'Cheats ▴'; }, 'ghost tiny');
+      const toggleBtn = btn(h('span.lab2', {}, 'Cheats', api.icon('trid')), () => { box.classList.toggle('closed'); toggleBtn.replaceChildren(h('span.lab2', {}, 'Cheats', api.icon(box.classList.contains('closed') ? 'trid' : 'triu'))); }, 'ghost tiny');
       const rows = h('div.cbody');
       const paintRows = () => {
         rows.replaceChildren(

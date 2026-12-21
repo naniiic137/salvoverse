@@ -236,7 +236,6 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
     if (o.anim !== 'off') for (const e of st.effects) { const f = (now - e.at) / (e.dur / speed); if (f >= 0) drawEffect(ctx, e, f, ox + e.x * cs, oy + e.y * cs, cs, u, p, canvas); }
     else st.effects = st.effects.filter((e) => e.kind === 'float' || e.kind === 'aim');
     if (o.anim === 'off') for (const e of st.effects) { const f = (now - e.at) / (e.dur / speed); if (f >= 0) drawEffect(ctx, e, Math.min(0.5, f), ox + e.x * cs, oy + e.y * cs, cs, u, p, canvas); }
-    if (o.dim) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(ox, oy, g.w * cs, g.h * cs); }
   }
   return { fit, draw, effect, busy, invalidate, get grid() { return st.g; }, get cellPx() { return st.cs / st.dpr; }, get paints() { return st.paints || 0; } };
 }
@@ -316,7 +315,7 @@ function drawEffect(ctx, e, f, X, Y, cs, u, p, canvas) {
     }
     case 'float': {
       // a word rising from the cell: HIT!, MISS, SUNK!
-      const s = Math.max(1, Math.round(cs / 9)), y = Y - f * cs * 0.9 - 2 * s;
+      const s = Math.max(1, Math.round(cs / 14)), y = Y - f * cs * 0.9 - 2 * s;
       if (f > 0.85 && Math.floor(f * 30) % 2) return;
       const w = (e.text.length * 6 - 1) * s, x = Math.max(s, Math.min(canvas.width - w - s, X + mid - w / 2));
       // a dark tag behind the word so it reads on any water

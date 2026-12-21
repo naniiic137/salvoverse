@@ -231,8 +231,25 @@ export function captainCanvas(id, look, opts = {}) {
   spriteCache.set(key, c);
   return c;
 }
+/**
+ * A still head-and-shoulders portrait (rows 0..21 of the sprite) on a small canvas, for ribbons and chips.
+ * shadow: a dark silhouette (a captain not unlocked yet).
+ */
+export function headCanvas(canvas, id, look, { boss = false, scale = 2, shadow = false, flip = false } = {}) {
+  const top = 0, rows = 22;
+  canvas.width = SPRITE_W * scale; canvas.height = rows * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const img = captainCanvas(id, look, { boss });
+  if (flip) { ctx.save(); ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(img, 0, top, SPRITE_W, rows, 0, 0, SPRITE_W * scale, rows * scale);
+  if (flip) ctx.restore();
+  if (shadow) { ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = '#1a1220'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over'; }
+  return canvas;
+}
 /** Draws a captain into a canvas element sized for it, with an idle bob and blink at time t (ms). */
-export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false, pose = '', flip = false } = {}) {
+export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = false, pose = '', flip = false, shadow = false } = {}) {
   const seed = [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const blink = !still && !pose && ((t + seed * 97) % 3400) < 140;
   let bob = !still && Math.floor((t + seed * 31) / 520) % 2 ? 1 : 0;
@@ -242,7 +259,7 @@ export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = fa
   if (pose === 'cheer' && !still) bob = Math.floor(t / 180) % 2 ? -2 : 0;
   if (pose === 'flinch' && !still) dx = Math.floor(t / 60) % 2 ? 1 : -1;
   // nothing changed since the last paint (same blink, bob, pose, nudge): leave the canvas as it is
-  const sig = `${id}|${blink ? 1 : 0}|${bob}|${p}|${dx}|${flip ? 1 : 0}|${boss ? 1 : 0}|${canvas.width}x${canvas.height}`;
+  const sig = `${id}|${blink ? 1 : 0}|${bob}|${p}|${dx}|${flip ? 1 : 0}|${boss ? 1 : 0}|${shadow ? 1 : 0}|${canvas.width}x${canvas.height}`;
   if (canvas._sig === sig) return;
   canvas._sig = sig;
   const ctx = canvas.getContext('2d');
@@ -256,5 +273,7 @@ export function paintCaptain(canvas, id, look, t = 0, { boss = false, still = fa
   const img = captainCanvas(id, look, { blink, boss, pose: p });
   if (flip) { ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); ctx.restore(); }
   else ctx.drawImage(img, x, y, w, h);
+  // a captain still locked: only their dark outline
+  if (shadow) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = '#1a1220'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over'; }
 }
 
