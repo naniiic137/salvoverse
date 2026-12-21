@@ -8,6 +8,7 @@
 > 5. **Practice screen: buttons overlap when you scroll a bit**: the world name banner ("BRINEWAKE SHALLOWS") and the "PRACTICE" title plate stack on top of each other at the top; "Practice never counts…" text floats on the clouds.
 > 6. **Text is too small**: e.g. the ◀ 8×8 ▶ stepper value is tiny; check every small label.
 > 7. **The title screen can scroll** on his 1920×922 window (a scroll bar shows): it must fit exactly with no scroll.
+> 8. **Menus are a mess, the text is weird, the toggles are weird, and the theme itself is bad** (his screenshot: the "RULES: CAMPAIGN" popup over the world map — two columns of rows with tiny all-caps pixel labels, long grey descriptions, ◀ 1 ▶ steppers with tiny values, ON/OFF toggles drawn as a small green/beige block with a yellow square, uneven heights and an empty gap in the right column, a lone DONE button). Rethink the whole UI theme, not just patch it: readable type (bigger, not all-caps everywhere, a body font that reads well), clear real-looking switches and steppers, consistent rows without holes, fewer words on screen (details on demand), and one coherent, nicer visual style across every menu, popup and screen. Ask the owner which direction before rebuilding (show 2–3 options).
 
 > **Status (21/12/2026): version 0.3.0 (the polish round from playing 0.2.0 live, branch `polish3`) is built and tested on the PC. Not pushed or deployed** (0.2.0 is the live one; see section 8 for a release).
 >
