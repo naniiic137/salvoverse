@@ -53,7 +53,7 @@ function stageScene(el, world) {
  * One captain on the stage: big portrait, name, role, power card and a Change button.
  * who: captain id, 'boss-<id>', 'random', or null (an empty seat). side: 'foe' (left) or 'me' (right).
  */
-function vsSide(api, side, who, { role, onChange = null, changeLabel = 'Change', note = null, phone = false, name: nameOver = null }) {
+function vsSide(api, side, who, { role, onChange = null, changeLabel = 'Change', note = null, phone = false, name: nameOver = null, power = null }) {
   const isBoss = typeof who === 'string' && who.startsWith('boss-');
   const c = isBoss ? null : captainById(who), b = isBoss ? bossById(who.slice(5)) : null;
   const size = phone ? 3 : innerHeight < 860 ? 4 : innerHeight < 1000 ? 5 : 6;
@@ -63,7 +63,7 @@ function vsSide(api, side, who, { role, onChange = null, changeLabel = 'Change',
   else spr = h('div.mystery', { 'aria-hidden': 'true' }, api.capSprite('ottoline', size, { shadow: true }), h('span', { text: '?' }));
   if (spr._spr && side === 'me') spr._spr.rest = 'wave';
   const name = nameOver || (b ? b.name : c ? c.name : who === 'random' ? 'Random rival' : 'Waiting…');
-  const pid = b ? b.power : c ? c.power : null;
+  const pid = power || (b ? b.power : c ? c.power : null);
   const info = h('div.vinfo', {},
     h('div.vname', {}, h(`span.plate${side === 'me' ? '.teal' : '.red'}`, { text: name }), h('small.vrole', { text: role })),
     pid && !phone ? powerCard(pid, { compact: true, boss: !!b }) : null,
@@ -89,9 +89,9 @@ export function versusStage(api, o) {
   el.append(bg,
     h('div.vcap', {}, h('h2', {}, h('span.plate', { text: o.title || o.world.name })), o.blurb === false ? null : h('p.vblurb', { text: o.blurb || o.world.blurb }), h('div.chips', {}, ...chips)),
     h('div.vrow', {},
-      vsSide(api, 'foe', o.foe, { role: o.foeRole || 'Opponent', onChange: o.onFoe, phone: o.phone, note: o.foeNote, changeLabel: o.foeChange || 'Change', name: o.foeName }),
+      vsSide(api, 'foe', o.foe, { role: o.foeRole || 'Opponent', onChange: o.onFoe, phone: o.phone, note: o.foeNote, changeLabel: o.foeChange || 'Change', name: o.foeName, power: o.foePower }),
       h('span.vs', { text: 'VS' }),
-      vsSide(api, 'me', o.me, { role: o.meRole || 'You', onChange: o.onMe, phone: o.phone, note: o.meNote, changeLabel: o.meChange || 'Change', name: o.meName })));
+      vsSide(api, 'me', o.me, { role: o.meRole || 'You', onChange: o.onMe, phone: o.phone, note: o.meNote, changeLabel: o.meChange || 'Change', name: o.meName, power: o.mePower })));
   el._fit = () => bg._fit();
   return el;
 }

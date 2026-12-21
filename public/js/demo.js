@@ -90,7 +90,7 @@ export function runDemo(name, api) {
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;
     case 'quick': api.setupScreen('quick'); break;
-    case 'practice': api.practiceStart(); break;
+    case 'practice': if (q.get('tab')) api.P.practiceTab = q.get('tab'); api.practiceStart(); break;
     case 'cheats': {
       // straight into a practice battle with the cheat panel open
       api.P.practice = { world: w.id, xray: true, charge: true };

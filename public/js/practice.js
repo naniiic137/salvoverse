@@ -14,6 +14,7 @@ import { K, makeGrid, autoPlace, makeRng, fleetFor, viewFor, idx, isOpen, canFir
 import { aiNext } from './ai.js';
 import { bossSetup, fitBossFleet } from './boss.js';
 import { hazardsIn, HAZARDS } from './explain.js';
+import { worldStrip, versusStage, pickCaptain } from './setup.js';
 
 const T = (key, label, desc, def) => ({ key, label, desc, type: 'toggle', def });
 const CH = (key, label, desc, choices, def) => ({ key, label, desc, type: 'choice', choices, def });
@@ -87,24 +88,89 @@ export function applyCheats(m, cfg) {
 }
 
 // ---------------------------------------------------------------- the screens
+/**
+ * Practice setup, short and visual: the world as a picture with you (right) against the opponent (left),
+ * and the options in four tabs (World, You, Opponent, Cheats), each one screen of switches and steppers.
+ */
 export function practiceScreen(api) {
-  const { P, save, show, header, ctl, h, btn, settingRow, titleScreen } = api;
+  const { P, save, show, header, ctl, h, btn, settingRow, titleScreen, icon, isPhone } = api;
   const cfg = cleanPractice(P.practice);
-  const keep = () => { P.practice = { ...cfg }; save(); };
-  const body = h('div.settings');
-  const paint = () => {
+  let tab = ['world', 'you', 'foe', 'cheats'].includes(P.practiceTab) ? P.practiceTab : 'world';
+  const keep = () => { P.practice = { ...cfg }; P.practiceTab = tab; save(); };
+  const def = (k) => PRACTICE.find((d) => d.key === k);
+  const row = (k) => settingRow(def(k), cfg[k], (v) => { cfg[k] = v; keep(); paintAll(); });
+  const rivalOf = () => captainsOf(cfg.world).find((c) => c.id !== cfg.captain) || CAPTAINS.find((c) => c.id !== cfg.captain);
+  const bossId = () => (String(cfg.foe).startsWith('boss:') ? cfg.foe.slice(5) : null);
+  const holder = h('div.vholder');
+  let stage = null;
+  function paintStage() {
+    const b = bossId(), pw = cfg.power !== 'own' ? cfg.power : null;
+    stage = versusStage(api.setupApi, { world: worldById(cfg.world), foe: b ? `boss-${b}` : rivalOf().id, me: cfg.captain, mePower: pw, phone: isPhone(),
+      foeRole: b ? `Boss, tier ${cfg.tier}` : `${cfg.level[0].toUpperCase()}${cfg.level.slice(1)} bot`, meRole: pw ? 'You, with any power' : 'You',
+      blurb: 'Practice never counts: no campaign progress, no unlocks, no records.',
+      onMe: () => pickCaptain(api.setupApi, { ids: CAPTAINS.map((c) => c.id), sel: cfg.captain, title: 'Your captain', onPick: (id) => { cfg.captain = id; keep(); paintAll(); } }),
+      onFoe: () => pickFoe(), foeChange: 'Choose' });
+    holder.replaceChildren(stage);
+    requestAnimationFrame(() => stage?._fit());
+  }
+  /** The opponent: a captain of this world, or any boss. */
+  function pickFoe() {
+    const grid = h('div.pkgrid');
+    const m = api.modal(h('div.pkbox', {}, h('h2', {}, h('span.plate', { text: 'Opponent' })), h('p.hint', { text: 'A captain of this world, or any boss.' }), grid,
+      h('div.row', {}, btn('Close', () => m.close(), 'ghost'))), { cls: 'wide' });
+    const card = (id, face, label) => h(`button.pkcard${cfg.foe === id ? '.on' : ''}`, { type: 'button', on: { click: () => { cfg.foe = id; keep(); m.close(); paintAll(); } } }, face, h('small', { text: label }));
+    grid.append(card('captain', api.setupApi.head(rivalOf().id, 2), 'Captain'), ...BOSSES.map((b) => card(`boss:${b.id}`, api.setupApi.head(`boss-${b.id}`, 2), b.name.replace(/^(The|Old|Captain|Queen|King) /, ''))));
+  }
+  /** Any power for you (practice only). */
+  function pickPower() {
+    const grid = h('div.pgrid2');
+    const m = api.modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: 'Any power' })), h('p.hint', { text: 'Tap a card to sail with that power (practice only).' }),
+      btn('Keep my captain\'s own power', () => { cfg.power = 'own'; keep(); m.close(); paintAll(); }, cfg.power === 'own' ? 'teal' : 'ghost'), grid, btn('Close', () => m.close(), 'ghost')), { cls: 'wide' });
+    for (const p of Object.values(POWERS).filter((q) => !q.boss)) {
+      const c = api.powerCard(p.id, { compact: true });
+      if (cfg.power === p.id) c.classList.add('on');
+      c.tabIndex = 0; c.setAttribute('role', 'button');
+      const pick = () => { cfg.power = p.id; keep(); m.close(); paintAll(); };
+      c.addEventListener('click', pick); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
+      grid.append(c);
+    }
+  }
+  const tabsRow = h('div.ptabs', { role: 'tablist' });
+  const body = h('div.pbody');
+  const TABS = [['world', 'map', 'World'], ['you', 'people', 'You'], ['foe', 'sword', 'Opponent'], ['cheats', 'spark', 'Cheats']];
+  function paintTabs() {
+    tabsRow.replaceChildren(...TABS.map(([id, ic, label]) => { const b = btn(h('span.lab2', {}, icon(ic), label), () => { tab = id; keep(); paintTabs(); paintBody(); }, tab === id ? 'tab on' : 'tab'); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === id ? 'true' : 'false'); return b; }), startTop);
+  }
+  function paintBody() {
     const base = worldById(cfg.world), has = new Set(hazardsIn(base));
-    const show2 = (k) => ({ hz_rocks: has.has('rocks') || has.has('asteroids'), hz_holes: has.has('holes'), hz_fog: has.has('fog'), hz_currents: has.has('currents'), hz_wells: has.has('wells'), hz_wrap: has.has('wrap') }[k] ?? true);
-    body.replaceChildren(...PRACTICE.filter((d) => show2(d.key) && !(d.key === 'tier' && !String(cfg.foe).startsWith('boss')))
-      .map((d) => settingRow(d, cfg[d.key], (v) => { cfg[d.key] = v; keep(); paint(); })));
-  };
-  paint();
-  const el = h('div.screen.settingsS', {}, header('Practice', titleScreen),
-    h('p.warnbox', { text: 'Practice never counts: no campaign progress, no unlocks, no Gauntlet records. Its settings are kept for practice only.' }),
-    h('div.panel', {}, body),
-    h('div.row.sticky', {}, btn('Start practice', () => go(api, cfg), 'gold')),
-    ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
-  show('practice', el, { world: worldById(cfg.world) });
+    const hz = { hz_rocks: has.has('rocks') || has.has('asteroids'), hz_holes: has.has('holes'), hz_fog: has.has('fog'), hz_currents: has.has('currents'), hz_wells: has.has('wells'), hz_wrap: has.has('wrap') };
+    const grid = (...rows) => h('div.optgrid', {}, ...rows.filter(Boolean));
+    if (tab === 'world') {
+      const hzRows = Object.keys(hz).filter((k) => hz[k]).map(row);
+      body.replaceChildren(worldStrip({ selected: cfg.world, onPick: (x) => { cfg.world = x.id; keep(); paintAll(); } }),
+        hzRows.length ? h('div.pnote', {}, h('b', { text: `${base.name}: hazards` }), grid(...hzRows)) : h('p.hint', { text: `${base.name} has no hazards to switch off.` }));
+    } else if (tab === 'you') {
+      const pw = cfg.power !== 'own' ? cfg.power : captainById(cfg.captain)?.power;
+      body.replaceChildren(h('div.pyou', {}, h('div.ppow', {}, api.powerCard(pw, { compact: isPhone() }), btn(h('span.lab2', {}, icon('spark'), 'Any power…'), () => pickPower(), 'ghost')),
+        grid(row('shots'), row('mine'))));
+    } else if (tab === 'foe') {
+      body.replaceChildren(grid(bossId() ? row('tier') : null, row('level'), row('botSpeed'), row('theirs'), row('placeFoe')));
+    } else {
+      body.replaceChildren(grid(row('charge'), row('xray'), row('god'), row('pass'), row('step'), row('slow')));
+    }
+  }
+  function paintAll() { paintStage(); paintTabs(); paintBody(); api.sfx?.click?.(); }
+  // Start sits beside the tabs on a PC (no scrolling), and at the bottom on a phone
+  const start = btn(h('span.lab2', {}, icon('ship'), 'Start practice'), () => go(api, cfg), 'gold go');
+  const startTop = btn(h('span.lab2', {}, icon('ship'), 'Start practice'), () => go(api, cfg), 'gold go top');
+  startTop.dataset.first = '';
+  const el = h('div.screen.setup2.practiceS', {}, header('Practice', titleScreen), holder,
+    h('div.ppanel', {}, tabsRow, body),
+    h('div.setfoot.solo', {}, start),
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
+  show('practice', el, { world: worldById(cfg.world), frame: api.tickSprites });
+  api.onResize?.(() => stage?._fit());
+  paintStage(); paintTabs(); paintBody();
 }
 
 /** A practice match kept from before a refresh: rebuilt from its own options, then carried on. */

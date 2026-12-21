@@ -272,6 +272,22 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .tmr { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 6px; font: 400 13px var(--pixel); color: #2a1806; background: #fff4dc; border: 2px solid #24140c; }
 .tmr .ico { width: 16px; height: 16px; }
 .tmr.low { background: #ff9a7a; animation: ready 0.5s steps(2) infinite; }
+/* practice: tabs of options under the stage */
+.ppanel { display: flex; flex-direction: column; gap: 0; }
+.ptabs, .stabs2 { display: flex; gap: 2px; align-items: flex-end; padding: 0 8px; }
+.ptabs .btn, .stabs2 .btn { border-image-source: var(--sk-tab); border-bottom-width: 0; min-height: 46px; font-size: 11px; padding: 0 12px 2px; }
+.ptabs .btn.on, .stabs2 .btn.on { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; min-height: 52px; }
+.pbody { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper); background-clip: padding-box; min-height: 150px; }
+.optgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.pnote { display: flex; flex-direction: column; gap: 2px; }
+.pnote > b { font: 400 11px var(--pixel); color: var(--head); letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
+.pyou { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ppow { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.setfoot.solo { display: none; }
+.ptabs .btn.go.top { margin-left: auto; align-self: center; min-height: 50px; font-size: 14px; border-bottom-width: 8px; border-image-source: var(--sk-gold); margin-bottom: 6px; }
+.practiceS .vholder { flex: none; }
+.practiceS .vstage { min-height: 250px; }
+.practiceS .pbody .wstrip .wtile .wicons { display: none; }
 @media (max-height: 860px) and (min-width: 760px) { .vblurb { display: none; } .vstage { min-height: 240px; } .wtile .wicons { display: none; } }
 
 /* ---------- settings rows: pixel switches and steppers ---------- */
@@ -297,7 +313,20 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .stabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 0; padding: 0; border-bottom: 4px solid #c89a3c; box-shadow: 0 2px 0 #24140c; margin-bottom: 6px; }
 .stabs .btn { min-width: 0; width: 100%; white-space: normal; line-height: 1.15; text-align: center; font-size: 10px; padding: 0 2px 2px; }
 .stabs .btn.on { min-height: 50px; }
-.settingsS .settings { padding: 4px 8px; }
+.settingsS .settings { padding: 0; }
+.screen.settingsS { max-width: 1320px; }
+.settings { gap: 0; }
+.unlockcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 12px; margin-bottom: 10px;
+  border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: linear-gradient(90deg, #4a3016, #2f211b 70%); background-clip: padding-box; color: #f8ecd0; box-shadow: 6px 6px 0 var(--shadow); }
+.unlockcard.on { border-image-source: var(--sk-teal); background: linear-gradient(90deg, #1f5a50, #2f211b 70%); background-clip: padding-box; }
+.unlockcard .lab { display: flex; flex-direction: column; gap: 2px; }
+.unlockcard .lab b { font: 400 14px var(--pixel); color: #f2d27a; letter-spacing: 1px; text-transform: uppercase; }
+.unlockcard .lab small { font-size: 19px; color: #f2dcb4; line-height: 1.05; }
+.sbody { padding: 6px 12px 10px; border: 16px solid transparent; border-image: var(--sk-wood) 8 / 16px round; background: var(--paper); background-clip: padding-box; box-shadow: 6px 6px 0 var(--shadow); }
+.setgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+.modechips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.stabs2 { flex-wrap: wrap; }
+.stabs2 .btn { padding: 0 10px 2px; }
 
 /* ---------- captains ---------- */
 .capwrap { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 14px; align-items: start; }
@@ -647,6 +676,22 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .vchange, .vside.me .vchange { align-self: center; }
   .wstrip { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; }
   .bossrow { display: flex; overflow-x: auto; }
+  .optgrid { grid-template-columns: 1fr; }
+  .setgrid { grid-template-columns: 1fr; }
+  .unlockcard { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 4px 6px; }
+  .unlockcard .val { grid-column: 1 / -1; justify-self: end; }
+  .unlockcard .lab small { font-size: 16px; }
+  .stabs2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 0; }
+  .stabs2 .btn { font-size: 8px; padding: 0 2px; min-height: 44px; line-height: 1.2; border-bottom-width: 8px; }
+  .sbody { border-width: 10px; border-image-width: 10px; padding: 4px 6px; }
+  .pyou { grid-template-columns: 1fr; }
+  .ptabs .btn, .stabs2 .btn { flex: 1; padding: 0 2px 2px; font-size: 9px; }
+  .ptabs .btn .ico, .stabs2 .btn .ico { display: none; }
+  .setfoot.solo { display: grid; justify-items: stretch; }
+  .ptabs .btn.go.top { display: none; }
+  .pbody .setrow .lab small, .setgrid .setrow .lab small { display: none; }
+  .pbody .setrow, .setgrid .setrow { padding: 4px 2px; }
+  .practiceS .vstage { min-height: 0; }
   .bossi { flex: 0 0 44px; }
   .lobbywrap { grid-template-columns: 1fr; }
   .lobbyside { position: static; }

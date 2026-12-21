@@ -1356,41 +1356,64 @@ function settingRow(d, value, set) {
   if (d.type === 'toggle') b.classList.toggle('on', !!value);
   return h('div.setrow', { 'data-key': d.key }, h('div.lab', {}, h('b', { text: d.label }), h('small', { text: d.desc })), b);
 }
+/** The settings in a few short tabs (each one screen, two columns on a PC). Match rules get their own tab. */
+const SET_TABS = [
+  ['look', 'eye', 'Look', ['Look']],
+  ['play', 'sound', 'Sound & play', ['Sound', 'Play']],
+  ['help', 'help', 'Help & keys', ['Help', 'Controls']],
+  ['online', 'globe', 'Online', ['Online', 'Hot-seat']],
+  ['campaign', 'crown', 'Campaign', ['Campaign', 'Bosses']],
+  ['rules', 'book', 'Match rules', null],
+  ['data', 'clear', 'Data', null],
+];
 function settingsBody(onChange) {
   const body = h('div.settings');
-  let tabSel = 'game';
+  let tabSel = SET_TABS.some(([id]) => id === settingsBody.last) ? settingsBody.last : 'look';
+  let ruleMode = MODES.includes(settingsBody.mode) ? settingsBody.mode : 'quick';
+  const setIt = (k, v) => { S[k] = v; save(); applySettings(); onChange?.(); paint(); };
+  /** Unlock everything: always at the top, with a key; asks first, and can be turned off again (progress is kept). */
+  const setUnlock = (v) => {
+    if (!v) { setIt('unlockAll', false); toast('Back to your own progress.'); return; }
+    const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Unlock everything?' })),
+      h('div.row', {}, icon('key', 'huge'), h('p', { text: 'Every world, captain, boss fight, Gauntlet marker and mode opens in every mode.' })),
+      h('p', { text: 'Your real progress is kept: turn this off any time to see it again.' }),
+      btn(h('span.lab2', {}, icon('unlock'), 'Unlock everything'), () => { m.close(); setIt('unlockAll', true); }, 'gold'), btn('Not now', () => m.close(), 'ghost')));
+  };
   function paint() {
-    const tabsRow = h('div.stabs', {}, btn('Game', () => { tabSel = 'game'; paint(); }, tabSel === 'game' ? 'on' : ''), ...MODES.map((m) => btn(MODE_NAMES[m], () => { tabSel = m; paint(); }, tabSel === m ? 'on' : '')));
-    const rows = [];
-    if (tabSel === 'game') {
-      let group = '';
-      for (const d of SETTINGS) {
-        if (d.group !== group) { group = d.group; rows.push(h('h4', { text: group })); }
-        const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
-        const setIt = (v) => { S[d.key] = v; save(); applySettings(); onChange?.(); paint(); };
-        rows.push(settingRow(dd, S[d.key], d.key !== 'unlockAll' ? setIt : (v) => {
-          if (!v) { setIt(false); toast('Back to your own progress.'); return; }
-          // your real progress is never touched: this switch only opens everything while it is on
-          const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Unlock everything?' })),
-            h('p', { text: 'Every world, captain, boss fight, Gauntlet marker and mode opens in every mode.' }),
-            h('p', { text: 'Your real progress is kept: turn this off to see it again.' }),
-            btn('Unlock everything', () => { m.close(); setIt(true); }, 'gold'), btn('Not now', () => m.close(), 'ghost')));
-        }));
+    settingsBody.last = tabSel; settingsBody.mode = ruleMode;
+    const uDef = SETTINGS.find((d) => d.key === 'unlockAll');
+    const card = h(`div.unlockcard${S.unlockAll ? '.on' : ''}`, {}, icon(S.unlockAll ? 'unlock' : 'key', 'huge'),
+      h('div.lab', {}, h('b', { text: 'Unlock everything' }), h('small', { text: S.unlockAll ? 'On: every world, captain, boss fight and marker is open in every mode. Your own progress is kept; turn this off to see it again.' : 'Open every world, captain, boss fight and Gauntlet marker right away, in every mode. Your own progress is kept.' })),
+      settingRow(uDef, S.unlockAll, setUnlock).querySelector('.val'));
+    card.dataset.key = 'unlockAll';
+    const tabsRow = h('div.stabs2', { role: 'tablist' }, ...SET_TABS.map(([id, ic, label]) => { const b = btn(h('span.lab2', {}, icon(ic), h('span', { text: label })), () => { tabSel = id; paint(); body.querySelector('.stabs2 .on')?.focus(); }, tabSel === id ? 'tab on' : 'tab'); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tabSel === id ? 'true' : 'false'); return b; }));
+    const [, , , groups] = SET_TABS.find(([id]) => id === tabSel);
+    const content = [];
+    if (groups) {
+      for (const g of groups) {
+        const rows = SETTINGS.filter((d) => d.group === g && d.key !== 'unlockAll');
+        if (!rows.length) continue;
+        content.push(h('h4', { text: g === 'Hot-seat' ? 'Same device' : g }), h('div.setgrid', {}, ...rows.map((d) => {
+          const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
+          return settingRow(dd, S[d.key], (v) => setIt(d.key, v));
+        })));
       }
-      rows.push(h('h4', { text: 'Saved data' }), h('div.setrow', {}, h('div.lab', {}, h('b', { text: 'Wipe progress' }), h('small', { text: 'Forget campaign progress, unlocks, the Gauntlet best, your fleet and all settings on this device.' })),
-        btn('Wipe…', () => { const m = modal(h('div.pause', {}, h('h2', { text: 'Wipe everything?' }), h('p', { text: 'This can\'t be undone.' }), btn('Yes, wipe it', () => { wipeProgress(); P = newProgress(); S = cleanSettings({}); applySettings(); m.close(); toast('Wiped.'); paint(); }, 'gold'), btn('No', () => m.close(), 'ghost'))); }, 'ghost')));
+    } else if (tabSel === 'rules') {
+      const r = rulesFor(ruleMode);
+      content.push(h('div.modechips', { role: 'group', 'aria-label': 'Which mode' }, ...MODES.map((m) => btn(MODE_NAMES[m], () => { ruleMode = m; paint(); }, ruleMode === m ? 'on tiny' : 'ghost tiny'))),
+        h('p.hint', { text: `Each mode keeps its own rules. These are for ${MODE_NAMES[ruleMode]}${ruleMode === 'online' ? ' (when you host)' : ''}; you can also change them on its start screen.` }),
+        h('div.setgrid', {}, ...MODE_RULES.filter((x) => x.modes.includes(ruleMode)).map((d) => settingRow(d, r[d.key], (v) => { r[d.key] = v; keepRules(ruleMode, r); paint(); }))));
     } else {
-      const r = rulesFor(tabSel);
-      rows.push(h('p.hint', { text: `Rules for ${MODE_NAMES[tabSel]}${tabSel === 'online' ? ' (the host\'s rules are the ones used)' : ''}.` }));
-      for (const d of MODE_RULES.filter((x) => x.modes.includes(tabSel))) rows.push(settingRow(d, r[d.key], (v) => { r[d.key] = v; P.rules = { ...P.rules, [tabSel]: { ...r } }; save(); paint(); }));
+      content.push(h('div.setgrid', {}, h('div.setrow', {}, h('div.lab', {}, h('b', { text: 'Wipe progress' }), h('small', { text: 'Forget campaign progress, unlocks, the Gauntlet best, your fleet and all settings on this device.' })),
+        btn('Wipe…', () => { const m = modal(h('div.pause', {}, h('h2', { text: 'Wipe everything?' }), h('p', { text: 'This can\'t be undone.' }), btn('Yes, wipe it', () => { wipeProgress(); P = newProgress(); S = cleanSettings({}); applySettings(); m.close(); toast('Wiped.'); paint(); }, 'gold'), btn('No', () => m.close(), 'ghost'))); }, 'ghost'))));
     }
-    body.replaceChildren(tabsRow, ...rows);
+    body.replaceChildren(card, tabsRow, h('div.sbody', {}, ...content));
   }
   paint();
   return body;
 }
 function settingsScreen(back) {
-  show('settings', h('div.screen.settingsS', {}, header('Settings', back), h('div.panel', {}, settingsBody()),
+  show('settings', h('div.screen.settingsS', {}, header('Settings', back), settingsBody(),
     ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Enter'], 'Change', 'A'], backKeys], [['Tap', 'Change'], ['Tap left end', 'Step back']])));
 }
 function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', {}, h('span.plate', { text: 'Settings' })), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose }); }
@@ -1482,7 +1505,7 @@ function tutorialStart(then) {
 function practiceStart() {
   import('./practice.js').then((m) => m.practiceScreen(practiceApi())).catch((e) => { console.error(e); toast('Practice could not start.'); });
 }
-const practiceApi = () => ({ P, S, save, show, header, ctl, startLocal, placeScreen, captainScreen, resultScreen, titleScreen, settingRow, powerCard, icon, toast, modal, btn, h, isPhone, capSprite, rng, seedNow });
+const practiceApi = () => ({ P, S, save, show, header, ctl, startLocal, placeScreen, captainScreen, resultScreen, titleScreen, settingRow, powerCard, icon, toast, modal, btn, h, isPhone, capSprite, rng, seedNow, setupApi: setupApi(), tickSprites, sfx, onResize: (fn) => { cur.resize = fn; } });
 
 /** The invite: a big share button (the phone's share sheet, or copy on a PC), the link itself and its QR code. */
 function inviteBox(code) {
