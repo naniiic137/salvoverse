@@ -7,11 +7,14 @@
 //   normal  checkerboard hunting (spaced by the smallest ship left), then chases hits along the line
 //   hard    a probability map over every way each ship SHAPE left can still lie (every turn and flip,
 //           holes, rocks, wrapping edges, misses, sunk ships, the gap rule, armour, scans, counts);
-//           after a hit it weighs only the ways that pass through the open hits; aims its power well
-//   brutal  the same map, but a chase works out whole groups of ships together (which ships explain
-//           which hits), hunts on the best checkerboard, takes the free bonus shot of currents and
-//           gravity wells, never wastes a shot, times its powers, and hides its fleet away from
-//           where you like to shoot first (aiPlace + recordShots)
+//           after a hit it weighs only the ways that pass through the open hits; aims its power well.
+//           Like a sharp human it picks among the likely cells, not always the very best, and now and
+//           then lets its power wait a turn. Spreads its fleet and learns where you shoot (aiPlace).
+//   brutal  the same map, always the best cell; a chase works out whole groups of ships together
+//           (which ships explain which hits), hunts on the best checkerboard, takes the free second try
+//           of currents and gravity wells, never wastes a shot, uses each power the moment it pays
+//           (a cloak when its big ship is hit), and hides its fleet away from where you like to shoot
+//           first (aiPlace + recordShots)
 
 import { K, canFireAt, makeGrid, norm, idx, isOpen, orientations, autoPlace, placeCells } from './rules.js';
 import { shipById } from './data/ships.js';
@@ -28,7 +31,7 @@ const SEEN_EMPTY_W = 0.03;
 // a placement that explains two open hits is worth about as much as all the ways the other ship could lie
 const MULTI_HIT_W = 40;
 // hard picks its hunting shot among the cells at least this likely compared with the best one
-const HARD_SPREAD = 0.7, HARD_CHASE = 0.35;
+const HARD_SPREAD = 0.5, HARD_CHASE = 0.3;
 // brutal's checkerboard lean while hunting (cells off the best checkerboard count this much)
 const PARITY = 0.95;
 
@@ -578,7 +581,7 @@ function smartPower(view, level, pw, M) {
   }
 }
 
-const USE = { easy: 0.3, normal: 0.6 };
+const USE = { easy: 0.3, normal: 0.6, hard: 0.8 };
 
 /** The computer's next move for its turn: { t: 'power', x, y, r } or { t: 'fire', x, y }. Call again after each move. */
 export function aiNext(view, level, rng) {
@@ -598,7 +601,8 @@ export function aiNext(view, level, rng) {
           if (aim) return { t: 'power', ...aim };
         }
       }
-    } else {
+    } else if (lv === 'brutal' || rng() < USE.hard) {
+      // hard now and then lets a turn go by without its power; brutal never does
       const a = smartPower(view, lv, pw, M);
       if (a) return a;
     }
