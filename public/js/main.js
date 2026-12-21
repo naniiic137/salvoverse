@@ -322,6 +322,7 @@ function worldCard(i) {
     h('h2', {}, h('span.plate', { text: `${i + 1}. ${w.name}` })), h('p', { text: w.blurb }),
     h('div.chips', {}, h('span.chip2', {}, icon('sword'), levelName(w.level)), h('span.chip2', { text: `${w.grid[0].length}×${w.grid.length}` }), ...hz.map((k) => h('span.chip2', {}, icon(HAZARDS[k].icon), HAZARDS[k].name))),
     capRow, fleets,
+    modeRules('campaign', rulesFor('campaign')),
     h('div.row', {},
       btn(stage === 'boss' ? 'Fight the boss' : stage === 'done' ? 'Play the duel again' : 'Start the duel', () => play(stage === 'boss' ? 'boss' : 'duel'), 'gold'),
       stage === 'done' && boss ? btn('Fight the boss again', () => play('boss')) : null,
@@ -455,9 +456,33 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd, resu
 }
 
 let run = null; // a Gauntlet run: { n, cap }
+/** The Gauntlet's start: your captain against the first boss, the order of the bosses, the rules, Start. */
 function gauntletStart() {
   const all = unlockedCaptains(P, S.bossFrequency, allUnlocked());
-  captainScreen({ world: null, ids: all, mode: 'gauntlet', title: 'Gauntlet: pick your captain', onBack: titleScreen, onPick: (cap) => { run = { n: 0, cap }; gauntletNext(); } });
+  const rules = rulesFor('gauntlet');
+  let cap = all.includes(P.rules?.gauntletCap) ? P.rules.gauntletCap : all[0];
+  const holder = h('div.vholder');
+  let stage = null;
+  const paint = () => {
+    const { boss, tier } = gauntletBoss(0, S.bossStartTier);
+    stage = versusStage(setupApi(), { world: worldById(boss.world), foe: `boss-${boss.id}`, me: cap, phone: isPhone(), title: 'Gauntlet', foeRole: `First boss, tier ${tier}`,
+      blurb: 'Boss after boss, each one a tier harder. How far can you sail?',
+      chips: [h('span.chip2', {}, icon('trophy'), P.gauntlet.best ? `Best: ${P.gauntlet.best} boss${P.gauntlet.best === 1 ? '' : 'es'}` : 'No run yet'), h('span.chip2', {}, icon('crown'), `${BOSSES.length} bosses, then the laps`), h('span.chip2', {}, icon('star'), 'A new hit marker every 3 bosses')],
+      onMe: () => pickCaptain(setupApi(), { ids: all, sel: cap, title: 'Your captain', onPick: (id) => { cap = id; P.rules = { ...P.rules, gauntletCap: id }; save(); paint(); } }) });
+    holder.replaceChildren(stage);
+    requestAnimationFrame(() => stage?._fit());
+  };
+  // the bosses in the order they come
+  const order = h('div.bossrow', { 'aria-label': 'The bosses, in order' }, ...BOSSES.map((b, i) => h('div.bossi', { title: `${i + 1}. ${b.name} (${worldById(b.world).name})` }, head(`boss-${b.id}`, 2), h('small', { text: String(i + 1) }))));
+  const start = btn(h('span.lab2', {}, icon('sword'), 'Start the run'), () => { run = { n: 0, cap }; gauntletNext(); }, 'gold go');
+  start.dataset.first = '';
+  const el = h('div.screen.setup2.gauntletS', {}, header('Gauntlet', titleScreen), holder,
+    h('div.wsect', {}, h('h3.sect', {}, icon('crown'), 'The bosses, in order'), order),
+    h('div.setfoot', {}, modeRules('gauntlet', rules, { onChange: paint }), start),
+    ctl([[['Enter'], 'Start', 'A'], backKeys], [['Change', 'Captain']]));
+  show('gauntlet', el, { world: worldById(gauntletBoss(0, S.bossStartTier).boss.world), frame: tickSprites });
+  cur.resize = () => stage?._fit();
+  paint();
 }
 function gauntletNext() {
   const { boss, tier } = gauntletBoss(run.n, S.bossStartTier);
@@ -1070,7 +1095,7 @@ function battleScreen(session) {
     const key = `${vv.over}|${vv.winner}|${vv.turn}|${mine}|${tb.big}`;
     const pips = h('span.shots', { 'aria-label': `${mine ? vv.shotsLeft : 0} shots left` }, ...Array.from({ length: Math.min(10, mine && !vv.over ? vv.shotsLeft : 0) }, () => h('i')));
     if (key === ribbonKey && turnBox.firstChild) { turnBox.querySelector('.shots')?.replaceWith(pips); turnBox.querySelector('.rib small').textContent = tb.small; return; }
-    ribbonKey = key;
+    ribbonKey = key; timerShown = -1;
     // whose face: the side whose turn it is (on one device: the player whose turn it is)
     const faceSeat = vv.over ? (vv.winner === vv.seat ? 'me' : 'foe') : mine || (shared && vv.turn === session.seat) ? 'me' : 'foe';
     const faceId = faceSeat === 'me' ? vv.me.captain : vv.boss ? `boss-${vv.boss.id}` : vv.foe.captain;
@@ -1078,6 +1103,19 @@ function battleScreen(session) {
     turnBox.replaceChildren(h(`div.rib.${tone}${vv.over ? '.end' : ''}`, { role: 'status' },
       faceId ? h('span.face', {}, head(faceId, isPhone() ? 1 : 2, { flip: faceSeat === 'foe' })) : null,
       h('span.words', {}, h('b', { text: tb.big }), h('small', { text: tb.small })), pips));
+  }
+  // online turn timer: the seconds left for this shot, in the ribbon
+  let timerUntil = 0, timerShown = -1;
+  function setTimer(ms) { timerUntil = ms > 0 ? performance.now() + ms : 0; timerShown = -1; turnBox.querySelector('.tmr')?.remove(); }
+  function tickTimer() {
+    if (!timerUntil || v().over) return;
+    const left = Math.max(0, Math.ceil((timerUntil - performance.now()) / 1000));
+    let t = turnBox.querySelector('.tmr');
+    if (left === timerShown && t) return;
+    timerShown = left;
+    if (!t) { t = h('span.tmr', { 'aria-label': 'Seconds left for this shot' }, icon('timer'), h('b')); turnBox.querySelector('.rib')?.append(t); }
+    t.lastChild.textContent = `${left}s`;
+    t.classList.toggle('low', left <= 10);
   }
   /** The ribbon slides in again (a new turn or the end). */
   function showBanner() { ribbonKey = ''; paintHud(); }
@@ -1111,7 +1149,9 @@ function battleScreen(session) {
   let paused = false;
   function pause() {
     paused = true;
+    const rmode = { boss: 'gauntlet', tutorial: 'quick', practice: 'quick' }[session.mode] || session.mode;
     const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Paused' })),
+      rulesPanel({ mode: rmode, rules: v().rules, S, locked: true, title: 'This match', note: 'Rules stay fixed until the match ends' }),
       btn('Resume', () => m.close(), 'gold'),
       btn('Legend and powers', () => { m.close(); paused = true; legend(() => { paused = false; }); }),
       btn('How to play', () => { m.close(); paused = true; howtoModal(() => { paused = false; }); }),
@@ -1162,6 +1202,7 @@ function battleScreen(session) {
 
   function frame(t) {
     tickSprites(t);
+    tickTimer();
     const vv = v();
     const at = hover || cursor;
     const showFoe = !isPhone() || tab === 'foe', showMe = !isPhone() || tab === 'me';
@@ -1195,7 +1236,7 @@ function battleScreen(session) {
   paintHud();
   setTimeout(() => { firstSight(); coachSay('battle-start'); }, 300);
   return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); }, log: pushLog, boards: { foe: foeBoard, me: meBoard },
-    showAim: (m) => remote.got(m, g.w), stopAim: () => aimTx?.stop() };
+    showAim: (m) => remote.got(m, g.w), stopAim: () => aimTx?.stop(), setTimer };
 }
 /** A marker drawn on a little water square, for the legend. */
 function legendSwatch(c, kind, world) {
@@ -1497,6 +1538,37 @@ function offerKeptMatch() {
 // Online 1v1
 // =====================================================================
 let net = null;
+/**
+ * The room before a match: the code and invite on the left, the world as a picture with both players
+ * (the other one left, you right), and the rules. The host picks the world and rules; the guest sees
+ * them, locked, before pressing Ready. Nothing can change once the match is on (the server refuses).
+ * r: the room as the server tells it; link: { send }; leave(): back out of the room.
+ */
+function lobbyScreen(r, link, leave) {
+  const w = worldById(r.world), me = r.seats[r.you], them = r.seats[1 - r.you];
+  const rules = r.host ? { ...rulesFor('online'), ...r.rules } : { ...r.rules, fleet: r.fleet ? 'mine' : 'world' };
+  const myFleet = () => (rulesFor('online').fleet === 'mine' && P.fleet.length ? P.fleet : null);
+  const send = (world = r.world) => link.send({ t: 'set', world, rules, fleet: myFleet() });
+  const seatText = (x) => (!x ? 'Share the code' : !x.here ? 'Dropped: waiting…' : x.ready ? 'Ready!' : 'Not ready yet');
+  const stage = versusStage(setupApi(), { world: w, foe: null, me: null, phone: isPhone(), title: w.name,
+    foeName: them ? them.nick || `Player ${2 - r.you}` : 'Waiting for a friend…', foeRole: seatText(them), meName: me?.nick || 'You', meRole: me?.ready ? 'You: ready!' : 'You' });
+  const main = h('div.lobbymain', {}, stage,
+    r.host ? h('div.wsect', {}, h('h3.sect', {}, icon('map'), 'World (you pick)'), worldStrip({ selected: r.world, onPick: (x) => send(x.id) })) : null,
+    r.host ? rulesPanel({ mode: 'online', rules, S, settingRow, sheetTitle: 'Rules: Online 1v1', note: 'Your friend sees these before the match; they stay fixed until it ends.',
+      onRule: (k, v) => { P.rules = { ...P.rules, online: { ...rulesFor('online'), [k]: v } }; save(); send(); } })
+      : rulesPanel({ mode: 'online', rules, S, locked: true, title: 'Host\'s rules', note: 'Set by the host, fixed for the match' }));
+  const ready = btn(h('span.lab2', {}, icon(me?.ready ? 'clear' : 'check'), me?.ready ? 'Not ready' : 'Ready!'), () => link.send({ t: 'ready', on: !me?.ready }), me?.ready ? 'go' : 'gold go');
+  ready.dataset.first = '';
+  const side = h('div.lobbyside', {},
+    h('div.codebox.panel', {}, h('small', { text: 'Room code' }), h('b', { text: r.code }), r.seats.some((x) => !x) ? inviteBox(r.code) : h('p.hint', { text: 'Both seats are taken.' }),
+      r.wins.some(Boolean) ? h('p.score', { text: `Score: you ${r.wins[r.you]} – ${r.wins[1 - r.you]} them` }) : null),
+    ready);
+  const el = h('div.screen.lobby.setup2', {}, header(`Room ${r.code}`, leave), h('div.lobbywrap', {}, side, main),
+    ctl([[['Enter'], 'Ready', 'A'], backKeys], [['Ready!', 'When you are set']]));
+  show('lobby', el, { world: w, leave: null, frame: tickSprites });
+  cur.resize = () => stage._fit();
+  requestAnimationFrame(() => stage._fit());
+}
 function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
   const server = serverFor();
   const nick = h('input.inp', { type: 'text', maxlength: 16, placeholder: 'Nickname (optional)', value: P.nick || '', autocomplete: 'off' });
@@ -1529,8 +1601,10 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
           if (!session) startBattle();
           session.view = m.view;
           battle.play(m.events, -1);
+          battle.setTimer?.(m.view.over ? 0 : m.timer || 0);
         } else if (m.t === 'aim') { if (session && battle) battle.showAim?.(m); } // the other player's pointer
         else if (m.t === 'nope') toast(m.why);
+        else if (m.t === 'timeout') toast(m.seat === room.view?.seat ? 'Time ran out: a random shot was fired for you.' : 'Their time ran out: a random shot was fired for them.', 3000);
         else if (m.t === 'left') { toast('The other player left.'); }
         else if (m.t === 'gone') toast('The other player dropped: waiting for them…');
         else if (m.t === 'back') toast('They are back.');
@@ -1550,27 +1624,7 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
       else if (r.phase === 'over' && session && cur.name === 'battle') { /* the battle screen shows the end, then results */ }
       else if (cur.name === 'lobby') lobby();
     }
-    function lobby() {
-      const r = room.meta, w = worldById(r.world);
-      const seatsRow = h('div.seats', {}, ...r.seats.map((s, i) => h(`div.seat${s ? '' : '.empty'}`, {}, h('b', { text: s ? `${s.nick || `Player ${i + 1}`}${i === r.you ? ' (you)' : ''}` : 'Waiting…' }), h('small', { text: s ? (s.here ? (s.ready ? 'Ready' : 'Not ready') : 'Dropped…') : 'Share the code' }))));
-      const hostBox = h('div');
-      if (r.host) {
-        const rules = { ...rulesFor('online'), ...r.rules };
-        const send = (world, rl) => link.send({ t: 'set', world, rules: rl, fleet: rulesFor('online').fleet === 'mine' && P.fleet.length ? P.fleet : null });
-        hostBox.append(h('h3', { text: 'World' }), h('div.worldpick', {}, ...WORLDS.map((x) => { const b = h(`button.wchip${x.id === r.world ? '.on' : ''}`, { type: 'button', on: { click: () => send(x.id, rules) } }, h('b', { text: x.name })); b.style.setProperty('--wc', x.pal.accent); b.style.setProperty('--wb', x.pal.bg2); return b; })),
-          h('h3', { text: 'Rules' }), h('div.rules', {}, ...MODE_RULES.filter((d) => d.modes.includes('online')).map((d) => settingRow(d, d.key === 'fleet' ? rulesFor('online').fleet : rules[d.key], (v) => {
-            if (d.key === 'fleet') { P.rules = { ...P.rules, online: { ...rulesFor('online'), fleet: v } }; save(); send(r.world, rules); return; }
-            rules[d.key] = v; P.rules = { ...P.rules, online: { ...rulesFor('online'), [d.key]: v } }; save(); send(r.world, rules);
-          }))));
-      } else hostBox.append(h('p', { text: `World: ${w.name}. Shots a turn: ${r.rules.shots}. Powers: ${r.rules.powers ? 'on' : 'off'}. The host picks.` }));
-      const me = r.seats[r.you];
-      const el2 = h('div.screen.lobby', {}, header('Room', () => { net?.close(); onlineScreen(); }),
-        h('div.codebox.panel', {}, h('small', { text: 'Room code' }), h('b', { text: r.code }), r.seats.some((x) => !x) ? inviteBox(r.code) : null),
-        r.wins.some(Boolean) ? h('p.hint', { text: `Score: ${r.wins[r.you]} – ${r.wins[1 - r.you]}` }) : null,
-        seatsRow, h('div.panel.hostbox', {}, hostBox),
-        h('div.row.sticky', {}, btn(me?.ready ? 'Not ready' : 'Ready!', () => link.send({ t: 'ready', on: !me?.ready }), 'gold')));
-      show('lobby', el2, { world: w, leave: null });
-    }
+    function lobby() { lobbyScreen(room.meta, link, () => { net?.close(); onlineScreen(); }); }
     function setup() {
       const r = room.meta, w = worldById(r.world), rules = r.rules;
       captainScreen({ world: w, mode: 'online', title: 'Pick your captain', onBack: () => { net?.close(); onlineScreen(); }, onPick: (cap) => {
@@ -1608,7 +1662,7 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
 // ---------- start ----------
 document.getElementById('boot')?.remove();
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
+if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, lobbyScreen, gauntletStart, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
 else if (parseInvite(location.hash)) { const code = parseInvite(location.hash); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } onlineScreen(code, { join: true }); }
 else if (S.keepMatches && keptSeat()) onlineScreen('', { rejoin: keptSeat() });
 else if (!offerKeptMatch()) titleScreen();

@@ -200,6 +200,8 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .vside { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
 .vside.me { flex-direction: row-reverse; }
 .vport { flex: none; display: flex; align-items: flex-end; }
+/* on a tall stage the captains grow with it (whole art pixels stay square: pixelated scaling) */
+@media (min-width: 760px) { .vstage .vport .sprite { height: clamp(150px, 30vh, 330px); width: auto; } .vstage .mystery .sprite { height: clamp(150px, 26vh, 290px); } }
 .vinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 430px; padding: 6px 8px; color: #f8ecd0; background: rgba(36, 22, 15, 0.88); border: 3px solid #24140c; box-shadow: inset 0 0 0 2px #6b3f22; }
 .vside.me .vinfo { align-items: flex-end; text-align: right; }
 .vname { display: flex; flex-direction: column; gap: 2px; }
@@ -254,6 +256,22 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .pkdetail { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
 .pkdetail h3 { font-size: 14px; }
 .pkbig { display: grid; place-items: end center; min-height: 140px; }
+.bossrow { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; padding: 6px; border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper); background-clip: padding-box; }
+.bossi { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.bossi .head { width: 100%; max-width: 48px; height: auto; background: #3a1a14; border: 2px solid #24140c; }
+.bossi small { font: 400 10px var(--pixel); color: var(--head); }
+.lobbywrap { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 14px; align-items: start; flex: 1; }
+.lobbyside { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 64px; }
+.lobbyside .btn.go { width: 100%; }
+.lobbymain { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lobbymain .vstage { min-height: 260px; }
+.lobbymain .wstrip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.lobbymain .wtile .wicons { display: none; }
+.codebox .score { font-size: 20px; color: var(--head); }
+.codebox canvas.qr { max-width: 180px; }
+.tmr { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 6px; font: 400 13px var(--pixel); color: #2a1806; background: #fff4dc; border: 2px solid #24140c; }
+.tmr .ico { width: 16px; height: 16px; }
+.tmr.low { background: #ff9a7a; animation: ready 0.5s steps(2) infinite; }
 @media (max-height: 860px) and (min-width: 760px) { .vblurb { display: none; } .vstage { min-height: 240px; } .wtile .wicons { display: none; } }
 
 /* ---------- settings rows: pixel switches and steppers ---------- */
@@ -628,6 +646,11 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .vs { font-size: 14px; }
   .vchange, .vside.me .vchange { align-self: center; }
   .wstrip { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; }
+  .bossrow { display: flex; overflow-x: auto; }
+  .bossi { flex: 0 0 44px; }
+  .lobbywrap { grid-template-columns: 1fr; }
+  .lobbyside { position: static; }
+  .lobbymain .wstrip { display: flex; }
   .wtile { flex: 0 0 128px; scroll-snap-align: start; }
   .setfoot { grid-template-columns: 1fr; gap: 8px; }
   .btn.go { width: 100%; min-width: 0; min-height: 54px; }

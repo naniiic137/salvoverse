@@ -75,6 +75,16 @@ export function runDemo(name, api) {
       end('click');
       break;
     }
+    case 'lobby': case 'lobbyguest': {
+      // the room screen with a made-up room (nothing is sent: the link only logs)
+      const host = name === 'lobby';
+      const meta = { t: 'room', code: 'K7QPX', you: host ? 0 : 1, host, phase: 'lobby', world: w.id, rules: { shots: 2, extra: true, powers: true, charge: 'fast', touch: false, hazards: true, first: 'random', phases: true, timer: 60 }, fleet: null, wins: [1, 0],
+        seats: [{ here: true, ready: !host, nick: 'Captain Ann', placed: false, captain: null }, host ? null : { here: true, ready: false, nick: 'Bob', placed: false, captain: null }] };
+      api.lobbyScreen(meta, { send: (m) => { console.log('would send', JSON.stringify(m)); return true; } }, api.titleScreen);
+      break;
+    }
+    case 'gauntlet': api.gauntletStart(); break;
+    case 'hotseat': api.setupScreen('hotseat'); break;
     case 'settings': api.settingsScreen(api.titleScreen); break;
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;
