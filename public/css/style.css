@@ -243,7 +243,8 @@ canvas.grid { image-rendering: pixelated; touch-action: none; display: block; bo
 .side { display: flex; flex-direction: column; gap: 10px; }
 .who { display: flex; gap: 10px; align-items: center; }
 .who b { font: 400 12px var(--pixel); display: block; color: var(--head); }
-.tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.tship .shippic { max-width: 100%; height: auto; }
 .tship { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 4px 2px; min-height: 84px; cursor: pointer; color: var(--ink);
   border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper-2); background-clip: padding-box; }
 .tship small { font-size: 16px; line-height: 1; text-align: center; }

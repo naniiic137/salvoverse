@@ -108,6 +108,7 @@ export function practiceScreen(api) {
 }
 
 function go(api, cfg) {
+  const { h, btn } = api;
   const w = practiceWorld(cfg), base = worldById(w.base);
   const g = makeGrid(w), rng = makeRng(api.seedNow());
   const rival = captainsOf(base.id).find((c) => c.id !== cfg.captain) || CAPTAINS.find((c) => c.id !== cfg.captain);

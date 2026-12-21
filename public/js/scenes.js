@@ -165,7 +165,7 @@ export function createScene(canvas) {
       if (lite || calm || !m) slide(cache.sea, s * 6);
       else for (let y = hz; y < H; y++) {
         // each row of the sea slides a little faster the nearer it is: parallax in the water itself
-        const o = ((s * (4 + ((y - hz) / (H - hz)) * 14)) % W + W) % W;
+        const o = Math.floor(((s * (4 + ((y - hz) / (H - hz)) * 14)) % W + W) % W);
         ctx.drawImage(cache.sea, o, y, W - o, 1, 0, y, W - o, 1);
         if (o > 0) ctx.drawImage(cache.sea, 0, y, o, 1, W - o, y, o, 1);
       }

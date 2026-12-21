@@ -213,7 +213,7 @@ const ICONS = {
   fire: ['....r.....', '....r.....', '..rrrrr...', '.r..r..r..', 'rrrr.rrrr.', '.r..r..r..', '..rrrrr...', '....r.....', '....r.....', '..........'],
   check: ['..........', '........g.', '.......gg.', '......gg..', 'g....gg...', 'gg..gg....', '.gggg.....', '..gg......', '..........', '..........'],
   clear: ['..........', '.r......r.', '..r....r..', '...r..r...', '....rr....', '....rr....', '...r..r...', '..r....r..', '.r......r.', '..........'],
-  map: ['..........', '.yyyyyyyy.', '.ynnyyyyy.', '.yyyynyyy.', '.yyyyyyry.', '.yyyyyrry.', '.yyyyyyry.', '.yyyyyyyy.', '..........', '..........'],
+  map: ['nnnnnnnnnn', 'nwwwwwwwwn', 'nwbbwwgwwn', 'nwbwwkwgwn', 'nwwwkwwwwn', 'nwwkwwbbwn', 'nwkwwbbwrn', 'nwwwwwwrwn', 'nwggwwrwrn', 'nnnnnnnnnn'],
   skull: ['..wwwwww..', '.wwwwwwww.', 'wwwwwwwwww', 'wkkwwwkkww', 'wkkwwwkkww', 'wwwwkwwwww', '.wwwwwwww.', '..w.w.w...', '..wwwwww..', '..........'],
   sound: ['...k......', '..kk......', 'kkkk..k...', 'kwwk...k..', 'kwwk...k..', 'kkkk..k...', '..kk......', '...k......', '..........', '..........'],
   help: ['..kkkkk...', '.kyyyyyk..', 'kyykkkyyk.', '.kk..kyyk.', '....kyyk..', '...kyyk...', '...kyyk...', '....kk....', '...kyyk...', '....kk....'],

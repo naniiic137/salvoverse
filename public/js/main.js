@@ -601,7 +601,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
     tray.replaceChildren(...fleet.map((id, i) => {
       const s = shipById(id);
       const b = h(`button.tship${i === sel ? '.on' : ''}${places[i] ? '.placed' : ''}`, { type: 'button', on: { click: () => { if (places[i]) places[i] = null; sel = i; r = 0; f = 0; sfx.move(); paintTray(); } } },
-        shipPic(id, isPhone() ? 12 : 16, true), h('small', { text: `${s.name} · ${s.size}` }));
+        shipPic(id, isPhone() ? 12 : 20, true), h('small', { text: `${s.name} · ${s.size}` }));
       return b;
     }));
     const left = places.filter((p) => !p).length;
