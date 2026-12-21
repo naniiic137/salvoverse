@@ -98,3 +98,21 @@ test('settings: see, share and style all exist, on by default', () => {
   assert.equal(d.seeAim, true); assert.equal(d.shareAim, true); assert.equal(d.aimStyle, 'reticle');
   assert.ok(SETTINGS.find((s) => s.key === 'aimStyle').choices.some(([c]) => c === 'soft'));
 });
+
+test('server: aim is never relayed to a dropped player, after the match, or with junk; it never carries anything but cells', () => {
+  const room = battleRoom();
+  // the other player dropped: nothing is sent to an empty socket
+  R.drop(room, 1, 1000);
+  assert.deepEqual(R.message(room, 0, { t: 'aim', cell: 5 }, 0, seed).out, []);
+  R.join(room, room.seats[1].token, 2000, makeId);
+  assert.equal(R.message(room, 0, { t: 'aim', cell: 5 }, 0, seed).out.length, 1);
+  // an area without a cell is dropped to just { cell: null }; extra fields never pass
+  assert.deepEqual(R.parse(JSON.stringify({ t: 'aim', cell: null, area: [1, 2] })).msg, { t: 'aim', cell: null });
+  const m = R.parse(JSON.stringify({ t: 'aim', cell: 3, area: [3], fleet: [1, 2], places: [{ x: 0 }], view: {} })).msg;
+  assert.deepEqual(Object.keys(m).sort(), ['area', 'cell', 't']);
+  // big floods of junk never reach the room
+  for (const raw of ['{"t":"aim","cell":"0"}', '{"t":"aim","cell":1e9}', '{"t":"aim","cell":2,"area":[1,2,"x"]}', `{"t":"aim","cell":1,"area":[${Array(41).fill(1)}]}`]) assert.equal(R.parse(raw).ok, false, raw);
+  // after the match is over nothing more is relayed
+  room.phase = 'over';
+  assert.deepEqual(R.message(room, 0, { t: 'aim', cell: 5 }, 0, seed).out, []);
+});
