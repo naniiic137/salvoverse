@@ -789,6 +789,10 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .bossi { flex: 0 0 44px; }
   .lobbywrap { grid-template-columns: 1fr; }
   .lobbyside { position: static; }
+  .codebox canvas.qr { max-width: 120px; }
+  .codebox .invite small { display: none; }
+  .codebox b { font-size: 30px; letter-spacing: 6px; }
+  .invite .btn.big { min-height: 48px; }
   .lobbymain .wstrip { display: flex; }
   .wtile { flex: 0 0 128px; scroll-snap-align: start; }
   .setfoot { grid-template-columns: 1fr; gap: 8px; }
