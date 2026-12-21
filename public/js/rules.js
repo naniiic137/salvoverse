@@ -16,7 +16,9 @@ export const K = Object.freeze({ UNKNOWN: 0, MISS: 1, HIT: 2, SUNK: 3, SEEN_EMPT
 /** Cells you may still fire at. */
 export const canFireAt = (k) => k === K.UNKNOWN || k === K.SEEN_EMPTY || k === K.SEEN_SHIP || k === K.DEFLECT || k === K.DENT || k === K.HEALED;
 
-export const DEFAULT_RULES = Object.freeze({ shots: 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true });
+export const DEFAULT_RULES = Object.freeze({ shots: 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true, timer: 0 });
+/** Online turn timer choices (seconds for each shot; 0 = no timer). */
+export const TIMER_CHOICES = [0, 30, 60, 90];
 const SHOT_CHOICES = [1, 2, 3, 'fleet'];
 
 /** Rule settings, cleaned: anything unknown falls back to the default. */
@@ -31,6 +33,7 @@ export function cleanRules(r = {}) {
     hazards: typeof r.hazards === 'boolean' ? r.hazards : d.hazards,
     first: r.first === 1 || r.first === 'random' ? r.first : 0,
     phases: typeof r.phases === 'boolean' ? r.phases : d.phases,
+    timer: TIMER_CHOICES.includes(r.timer) ? r.timer : d.timer,
   };
 }
 

@@ -55,6 +55,7 @@ export const MODE_RULES = [
   { ...T('touch', 'Rules', 'Ships may touch', 'Ships may sit side by side. Off: every ship needs a gap of water round it.', true), modes: ALL },
   { ...T('hazards', 'Rules', 'World hazards', 'Currents, gravity wells and fog do their thing. Off: they are just scenery.', true), modes: ALL },
   { ...CH('first', 'Rules', 'Who starts', 'Which side fires first.', [[0, 'You / player 1'], [1, 'Them / player 2'], ['random', 'Coin flip']], 0), modes: ALL },
+  { ...CH('timer', 'Rules', 'Turn timer', 'Online: how long each shot may take. When the time runs out, the server fires a random shot for you.', [[0, 'Off'], [30, '30 s'], [60, '60 s'], [90, '90 s']], 0), modes: ['online'] },
   { ...CH('ai', 'Opponent', 'Computer level', 'How sharp the computer captain is. Hard and Brutal work out where your ships can still be.', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['brutal', 'Brutal']], 'normal'), modes: ['quick'] },
   { ...CH('fleet', 'Fleets', 'Fleet', 'Sail with the faction\'s own fleet, or the one you built in the fleet editor.', [['world', 'Faction fleet'], ['mine', 'My fleet']], 'world'), modes: ['quick', 'hotseat', 'online'] },
 ];

@@ -121,13 +121,45 @@ export function runDemo(name, api) {
       (async () => {
         api.titleScreen(); await wait(200);
         click('.menu .btn', name === 'flow-quick' ? 1 : 3); await wait(200);
-        click(`.wchip`, WORLDS.indexOf(w)); await wait(100);
-        click('.row.sticky .btn'); await wait(200);
-        const pick = async () => { click('.capdetail .btn'); await wait(200); click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(250); };
+        click('.wtile', WORLDS.indexOf(w)); await wait(150);
+        click('.btn.go'); await wait(250);
+        const pick = async () => { click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(250); };
         await pick();
         if (name === 'flow-hotseat') { click('.hidebox .btn'); await wait(200); await pick(); if (q.get('stop') === 'hide') return; click('.hidebox .btn'); await wait(300); }
         const cv = document.querySelector('.gw.foe canvas');
         for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; click('.modal-back.hide .btn'); await wait(900); } }
+      })().catch((e) => console.error(e));
+      break;
+    }
+    case 'flow-play': {
+      // a whole quick match through the real screens, to the result screen (then Back, if back=1)
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const click = (sel, i = 0) => { const el = document.querySelectorAll(sel)[i]; if (!el) throw new Error(`no ${sel}`); el.click(); };
+      const tap = (cv, x, y) => {
+        const r = cv.getBoundingClientRect(), cs = r.width / (w.grid[0].length + 0.9);
+        const gx = r.left + (0.9 + x + 0.5) * cs, gy = r.top + (0.9 + y + 0.5) * cs;
+        for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'touch' }));
+      };
+      Object.assign(api.S, { pace: 'fast', confirm: false, hints: false, tutorial: false, aiSpeed: 0 });
+      api.P.tutorial = true;
+      api.P.rules = { ...api.P.rules, quick: { ...(api.P.rules?.quick || {}), shots: Number(q.get('shots') || 3) }, quickWorld: w.id };
+      (async () => {
+        api.titleScreen(); await wait(200);
+        click('.menu .btn', 1); await wait(300);
+        click('.btn.go'); await wait(300);
+        click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(600);
+        const cells = [];
+        for (let y = 0; y < w.grid.length; y++) for (let x = 0; x < w.grid[0].length; x++) if (w.grid[y][x] === '.') cells.push([x, y]);
+        for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+        let k = 0;
+        const t0 = Date.now();
+        while (document.body.dataset.screen === 'battle' && Date.now() - t0 < 120000) {
+          const b = document.querySelector('.screen.battle');
+          if (b?.dataset.ready === '1') { const [x, y] = cells[k++ % cells.length]; tap(b.querySelector('.gw.foe canvas'), x, y); await wait(30); } else await wait(50);
+        }
+        console.log(`FLOW-PLAY: ${document.body.dataset.screen} after ${k} taps`);
+        if (document.body.dataset.screen !== 'result') { console.error('FLOW-PLAY did not reach the result screen'); return; }
+        if (q.get('back')) { await wait(800); document.querySelector('.result [data-back]').click(); await wait(300); if (document.body.dataset.screen !== 'quick') console.error(`BACK FAILED: ${document.body.dataset.screen}`); }
       })().catch((e) => console.error(e));
       break;
     }

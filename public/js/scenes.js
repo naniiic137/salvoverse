@@ -202,6 +202,33 @@ export function createScene(canvas) {
   return { resize, draw, get scale() { return scale; }, get size() { return [W, H]; } };
 }
 
+const thumbs = new Map();
+/**
+ * A still picture of a world's scene, W×H scene pixels (sky, clouds, far layer, sea), made once and kept:
+ * the world pickers and the versus stage show it scaled up.
+ */
+export function sceneThumb(world, W = 80, H = 45) {
+  W = Math.max(8, Math.round(W)); H = Math.max(8, Math.round(H));
+  const key = `${world.backdrop}|${W}x${H}`;
+  if (thumbs.has(key)) return thumbs.get(key);
+  const L = lookOf(world), hz = Math.round(H * (L.under ? 0.98 : L.space ? 0.99 : 0.62));
+  const [c, x] = mk(W, H);
+  x.drawImage(skyLayer(L, W, H), 0, 0);
+  const cl = cloudLayer(L, W, H); if (cl) x.drawImage(cl, 0, 0);
+  if (L.far !== 'none') x.drawImage(farLayer(L, W, H, hz), 0, 0);
+  if (!L.space) { const s = seaLayer(L, W, H, hz); if (s) x.drawImage(s, 0, 0); }
+  if (thumbs.size > 80) thumbs.clear();
+  thumbs.set(key, c);
+  return c;
+}
+/** Copies a world's still picture into a canvas element (the element keeps its own size). */
+export function paintThumb(canvas, world, W, H) {
+  const img = sceneThumb(world, W, H);
+  canvas.width = img.width; canvas.height = img.height;
+  const x = canvas.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0);
+  return canvas;
+}
+
 /** The title's ship: a little galleon bobbing across the sea (drawn on the scene). */
 export function titleShip(ctx, W, H, t, hz) {
   const x = Math.round(W * (W > 260 ? 0.16 : 0.22) + Math.sin(t / 4000) * W * 0.04), y = Math.round(hz + (H - hz) * 0.35 + Math.sin(t / 600) * 1.2);

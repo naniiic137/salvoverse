@@ -55,7 +55,8 @@ const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input, select';
 export function focusFirst(root) {
   // never start on Back: Enter / A on a fresh screen would leave it at once
   const el = root.querySelector('[data-first]') || root.querySelector('.capcard.on, .wchip.on') || [...root.querySelectorAll(FOCUSABLE)].find((e) => !e.dataset.back) || root.querySelector(FOCUSABLE);
-  el?.focus?.({ preventScroll: false });
+  // (the page does not jump to it: a screen always opens at its top)
+  el?.focus?.({ preventScroll: true });
 }
 /** Moves the focus to the nearest button in a direction (arrow keys and controller in menus). */
 export function moveFocus(root, dx, dy) {

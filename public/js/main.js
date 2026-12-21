@@ -23,6 +23,8 @@ import { createLink, serverFor, cleanCode, isCode, inviteLink, parseInvite, keep
 import { VERSION } from './version.js';
 import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, talkKey, tickKit, iconCanvas } from './kit.js';
 import { createScene, titleShip, paintMap, MAP } from './scenes.js';
+import { rulesPanel } from './rulespanel.js';
+import { worldStrip, versusStage, pickCaptain, worldTile } from './setup.js';
 import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, paceOf, TEXT_CPS, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
 
 // ---------- state that lasts ----------
@@ -388,8 +390,8 @@ function gauntletEnd(boss, tier) {
       next: won ? ['Next boss', gauntletNext] : null, again: won ? null : gauntletStart, back: titleScreen });
   };
 }
-const quickEnd = (w, rules, cap, rival) => (won, stats) => resultScreen({ won, stats, seats: [cap, rival], again: () => quickFlow(w, rules), back: () => setupScreen('quick') });
-const hotseatEnd = (w, rules, caps) => (won, stats) => resultScreen({ won, stats, seats: caps, hotseat: true, again: () => hotseatFlow(w, rules), back: () => setupScreen('hotseat') });
+const quickEnd = (w, rules, cap, rival, foe = 'random') => (won, stats) => resultScreen({ won, stats, seats: [cap, rival], again: () => quickFlow(w, rules, cap, foe), back: () => setupScreen('quick') });
+const hotseatEnd = (w, rules, caps) => (won, stats) => resultScreen({ won, stats, seats: caps, hotseat: true, again: () => hotseatFlow(w, rules, caps), back: () => setupScreen('hotseat') });
 
 function campaignPlay(i, kind) {
   const w = WORLDS[i];
@@ -468,68 +470,91 @@ function gauntletNext() {
 // =====================================================================
 // Quick match / same device: world and rules
 // =====================================================================
-function setupScreen(mode) {
-  const rules = rulesFor(mode);
-  let worldId = P.rules?.[`${mode}World`] && worldById(P.rules[`${mode}World`]) ? P.rules[`${mode}World`] : WORLDS[0].id;
-  const grid = h('div.worldpick');
-  const preview = h('div.wprev');
-  function paintPick() {
-    grid.replaceChildren(...WORLDS.map((w) => {
-      const b = h(`button.wchip${w.id === worldId ? '.on' : ''}`, { type: 'button', on: { click: () => { worldId = w.id; cur.world = w; paintPick(); } } }, h('span.sw'), h('b', { text: w.name }), h('small', { text: hazardsOf(w).slice(0, 2).join(' · ') || 'Open water' }));
-      b.style.setProperty('--wc', w.pal.accent); b.style.setProperty('--wb', w.pal.bg2);
-      return b;
-    }));
-    const w = worldById(worldId);
-    preview.replaceChildren(h('b', { text: w.name }), h('p', { text: w.blurb }), h('p.haz', { text: `${w.grid[0].length}×${w.grid.length} · ${w.factions.map((f) => f.name).join(' vs ')}` }));
-  }
-  paintPick();
-  const rows = h('div.rules');
-  function paintRules() {
-    rows.replaceChildren(...MODE_RULES.filter((d) => d.modes.includes(mode)).map((d) => settingRow(d, rules[d.key], (v) => { rules[d.key] = v; P.rules = { ...P.rules, [mode]: { ...rules } }; save(); paintRules(); })));
-  }
-  paintRules();
-  const go = () => {
-    P.rules = { ...P.rules, [`${mode}World`]: worldId }; save();
-    const w = worldById(worldId);
-    if (rules.fleet === 'mine' && (!P.fleet.length || !fleetFits(P.fleet, openCount(makeGrid(w))))) { toast(P.fleet.length ? 'Your fleet is too big for this world: trim it in the fleet editor.' : 'Your fleet is empty: build it in the fleet editor first.'); return; }
-    if (mode === 'quick') quickFlow(w, rules); else hotseatFlow(w, rules);
-  };
-  const el = h('div.screen.setup', {}, header(MODE_NAMES[mode], titleScreen),
-    h('section', {}, h('h3', { text: 'World' }), grid, preview),
-    h('section', {}, h('h3', { text: 'Rules' }), rows),
-    h('div.row.sticky', {}, btn(h('span.lab2', {}, icon('people'), 'Next: captains'), go, 'gold')),
-    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Pick / change', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap a rule', 'Change it']]));
-  show(mode, el, { world: worldById(worldId) });
+/** What the setup screens (setup.js) need from here. */
+const setupApi = () => ({ capSprite, bossSprite, head });
+/** Saves a mode's rules (and anything else kept with them, like its world and captains). */
+const keepRules = (mode, rules, more = {}) => { P.rules = { ...P.rules, [mode]: { ...rules }, ...more }; save(); };
+/** The shared rules panel for a mode: chips and an Edit rules sheet. */
+function modeRules(mode, rules, { locked = false, note = null, onChange = null } = {}) {
+  return rulesPanel({ mode, rules, S, settingRow, locked, note, sheetTitle: `Rules: ${MODE_NAMES[mode] || 'Practice'}`,
+    onRule: () => { keepRules(mode, rules); onChange?.(); }, onSetting: () => { save(); applySettings(); onChange?.(); } });
 }
 
-function quickFlow(w, rules) {
-  captainScreen({ world: w, mode: 'quick', title: 'Pick your captain', onBack: () => setupScreen('quick'), onPick: (cap) => {
-    const fleet = fleetFor(w.id, cap, 0, rules.fleet === 'mine' ? P.fleet : null);
-    placeScreen({ world: w, fleet, rules, captain: cap, title: 'Place your fleet', onBack: () => quickFlow(w, rules), onDone: (places) => {
-      const rival = rivalFor(w.id, cap);
-      const play = () => startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: rules.ai, fleet: fleetFor(w.id, rival, 1, rules.fleet === 'mine' ? P.fleet : null) }],
-        onEnd: quickEnd(w, rules, cap, rival), resume: { kind: 'quick', cap, rival } });
-      play();
-    } });
+/**
+ * Quick match and Same device: one short screen. The world as a picture (pick another below), both
+ * captains as big portraits with their power cards (the other side left, you right), the rules as chips.
+ */
+function setupScreen(mode) {
+  const rules = rulesFor(mode);
+  let w = worldById(P.rules?.[`${mode}World`]) || WORLDS[0];
+  const picks = P.rules?.[`${mode}Picks`] || {};
+  let me = picks.me, foe = picks.foe;
+  const fixCaps = () => {
+    const list = captainChoices(w.id, mode);
+    if (!list.includes(me)) me = list[0];
+    if (mode === 'quick') { if (foe !== 'random' && !list.includes(foe)) foe = 'random'; }
+    else if (!list.includes(foe) || foe === me) foe = list.find((id) => id !== me) || list[0];
+  };
+  fixCaps();
+  const keep = () => keepRules(mode, rules, { [`${mode}World`]: w.id, [`${mode}Picks`]: { me, foe } });
+  const holder = h('div.vholder');
+  let stage = null;
+  const two = mode === 'hotseat';
+  function paintStage() {
+    stage = versusStage(setupApi(), { world: w, foe, me, phone: isPhone(), foeRole: two ? 'Player 2' : 'Opponent', meRole: two ? 'Player 1' : 'You',
+      onFoe: () => pick('foe'), onMe: () => pick('me'), foeChange: two ? 'Change' : 'Choose rival' });
+    holder.replaceChildren(stage);
+    requestAnimationFrame(() => stage?._fit());
+  }
+  function pick(side) {
+    pickCaptain(setupApi(), { ids: captainChoices(w.id, mode), sel: side === 'me' ? me : foe, random: side === 'foe' && !two,
+      title: side === 'me' ? (two ? 'Player 1: captain' : 'Your captain') : two ? 'Player 2: captain' : 'Your rival',
+      onPick: (id) => { if (side === 'me') me = id; else foe = id; sfx.click(); keep(); paintStage(); } });
+  }
+  const strip = worldStrip({ selected: w.id, onPick: (x) => { w = x; cur.world = x; sfx.move(); fixCaps(); keep(); paintStage(); } });
+  const go = () => {
+    keep();
+    if (rules.fleet === 'mine' && (!P.fleet.length || !fleetFits(P.fleet, openCount(makeGrid(w))))) { toast(P.fleet.length ? 'Your fleet is too big for this world: trim it in the fleet editor.' : 'Your fleet is empty: build it in the fleet editor first.'); return; }
+    if (mode === 'quick') quickFlow(w, rules, me, foe); else hotseatFlow(w, rules, [me, foe]);
+  };
+  const sail = btn(h('span.lab2', {}, icon('ship'), 'Set sail'), go, 'gold go');
+  sail.dataset.first = '';
+  const el = h('div.screen.setup2', {}, header(MODE_NAMES[mode], titleScreen), holder,
+    h('div.wsect', {}, h('h3.sect', {}, icon('map'), 'World'), strip),
+    h('div.setfoot', {}, modeRules(mode, rules), sail),
+    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Pick', 'A'], backKeys], [['Tap a world', 'Pick it'], ['Change', 'Captains']]));
+  show(mode, el, { world: w, frame: tickSprites });
+  cur.resize = () => stage?._fit();
+  paintStage();
+}
+
+function quickFlow(w, rules, cap = null, foe = 'random') {
+  if (!cap || !captainById(cap)) { setupScreen('quick'); return; }
+  const fleet = fleetFor(w.id, cap, 0, rules.fleet === 'mine' ? P.fleet : null);
+  placeScreen({ world: w, fleet, rules, captain: cap, title: 'Place your fleet', onBack: () => setupScreen('quick'), onDone: (places) => {
+    const rival = foe && foe !== 'random' && captainById(foe) ? foe : rivalFor(w.id, cap);
+    startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: rules.ai, fleet: fleetFor(w.id, rival, 1, rules.fleet === 'mine' ? P.fleet : null) }],
+      onEnd: quickEnd(w, rules, cap, rival, foe), resume: { kind: 'quick', cap, rival } });
   } });
 }
 
-function hotseatFlow(w, rules) {
+function hotseatFlow(w, rules, caps = null) {
+  if (!caps || !caps.every((c) => captainById(c))) { setupScreen('hotseat'); return; }
   const seats = [];
-  const pick = (s) => captainScreen({ world: w, mode: 'hotseat', title: `Player ${s + 1}: pick a captain`, onBack: () => setupScreen('hotseat'), onPick: (cap) => {
-    const fleet = fleetFor(w.id, cap, s, rules.fleet === 'mine' ? P.fleet : null);
-    placeScreen({ world: w, fleet, rules, captain: cap, title: `Player ${s + 1}: place your fleet`, onBack: () => pick(s), onDone: (places) => {
+  const place = (s) => {
+    const cap = caps[s], fleet = fleetFor(w.id, cap, s, rules.fleet === 'mine' ? P.fleet : null);
+    placeScreen({ world: w, fleet, rules, captain: cap, title: `Player ${s + 1}: place your fleet`, onBack: () => setupScreen('hotseat'), onDone: (places) => {
       seats[s] = { kind: 'human', captain: cap, fleet, places };
-      if (s === 0) hideScreen('Pass the device to player 2', 'Player 1, look away!', () => pick(1));
+      if (s === 0) hideScreen('Pass the device to player 2', 'Player 1, look away!', () => place(1));
       else {
         // the coin is flipped here, so the hide screen can say who fires first
         const first = rules.first === 'random' ? (rng() < 0.5 ? 0 : 1) : rules.first;
         hideScreen(`Pass the device to player ${first + 1}`, `Player ${first + 1} fires first. Player ${2 - first}, look away!`, () => startLocal({ mode: 'hotseat', world: w, rules: { ...rules, first }, seats,
-          onEnd: hotseatEnd(w, rules, [seats[0].captain, seats[1].captain]), resume: { kind: 'hotseat', rules } }));
+          onEnd: hotseatEnd(w, rules, caps), resume: { kind: 'hotseat', rules } }));
       }
     } });
-  } });
-  pick(0);
+  };
+  place(0);
 }
 
 /** Covers everything until the next player taps (same-device games). */

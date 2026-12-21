@@ -305,3 +305,37 @@ test('final boards: a player who leaves mid-match still lets the winner see both
   R.join(lobby, '', 0, makeId, 'A'); R.join(lobby, '', 0, makeId, 'B');
   assert.equal(msgsTo(R.leave(lobby, 1, 0), 0, 'state').length, 0);
 });
+
+test('online turn timer: checked by the server, a random shot when time runs out, locked during the match', () => {
+  assert.equal(R.parse(JSON.stringify({ t: 'set', world: 'orbit', rules: { timer: 45 } })).msg.rules.timer, 0, 'only 0, 30, 60 or 90 seconds');
+  assert.equal(R.parse(JSON.stringify({ t: 'set', world: 'orbit', rules: { timer: 60 } })).msg.rules.timer, 60);
+  assert.equal(R.parse(JSON.stringify({ t: 'set', world: 'orbit', rules: { timer: '30' } })).msg.rules.timer, 0);
+  const { room, res } = battleRoom({ timer: 30 });
+  assert.equal(room.rules.timer, 30);
+  assert.equal(room.deadline, 30_000);
+  assert.ok(msgsTo(res.out, 0, 'state')[0].timer > 0 && msgsTo(res.out, 1, 'state')[0].timer > 0, 'both players are told how long is left');
+  assert.equal(R.nextAlarm(room), 30_000, 'the room wakes up when the time runs out');
+  assert.deepEqual(R.expire(room, 29_999), [], 'nothing happens before');
+  const turn = room.match.turn, marks = () => room.match.players[turn].board.filter(Boolean).length, before = marks();
+  const out = R.expire(room, 30_000);
+  assert.equal(msgsTo(out, 0, 'timeout')[0].seat, turn);
+  assert.equal(msgsTo(out, 1, 'timeout')[0].seat, turn);
+  assert.equal(marks(), before + 1, 'one shot was fired for the seat whose turn it was');
+  assert.equal(msgsTo(out, 0, 'state').length, 1);
+  assert.equal(msgsTo(out, 1, 'state').length, 1);
+  assert.equal(room.deadline, 60_000, 'the clock starts again for the next shot');
+  // a real shot also restarts it
+  const next = room.match.turn, spot = [7, 7];
+  R.message(room, next, { t: 'fire', x: spot[0], y: spot[1] }, 41_000, seed);
+  assert.equal(room.deadline, 71_000);
+  // the host cannot change the rules (or the timer) once the match is on
+  assert.equal(R.message(room, 0, { t: 'set', world: 'orbit', rules: { timer: 0 }, fleet: null }, 42_000, seed).out.length, 0);
+  assert.equal(room.rules.timer, 30);
+  // leaving ends the timer; a room without one never sets it
+  R.leave(room, 1, 50_000);
+  assert.equal(room.deadline, 0);
+  const plain = battleRoom().room;
+  assert.equal(plain.deadline, 0);
+  assert.equal(R.nextAlarm(plain), null);
+  assert.deepEqual(R.expire(plain, 10 ** 9), []);
+});

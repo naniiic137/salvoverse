@@ -8,7 +8,7 @@
 // Nothing personal is kept: no addresses, no accounts, only an optional short
 // nickname, and the room is wiped when it has been empty for a while.
 
-import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, openCount } from '../../public/js/rules.js';
+import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, openCount, isOpen, canFireAt } from '../../public/js/rules.js';
 import { worldById } from '../../public/js/data/worlds.js';
 import { captainById } from '../../public/js/data/captains.js';
 import { FLEET_SHIPS, shipById } from '../../public/js/data/ships.js';
@@ -122,7 +122,7 @@ export function createGate({ per = 20, windowMs = 60_000, maxKeys = 5000 } = {})
 }
 
 export function newRoom(code, now) {
-  return { code, made: now, phase: 'lobby', host: 0, seats: [null, null], world: DEFAULT_WORLD, rules: cleanRules({}), fleet: null, match: null, wins: [0, 0], emptySince: now };
+  return { code, made: now, phase: 'lobby', host: 0, seats: [null, null], world: DEFAULT_WORLD, rules: cleanRules({}), fleet: null, match: null, wins: [0, 0], emptySince: now, deadline: 0 };
 }
 const here = (s) => !!s && !s.gone;
 const anyoneHere = (room) => room.seats.some(here);
@@ -137,8 +137,33 @@ export function view(room, seat) {
   };
 }
 const toAll = (room) => room.seats.map((s, i) => (s ? { to: i, msg: view(room, i) } : null)).filter(Boolean);
-const stateFor = (room, seat, events = []) => ({ to: seat, msg: { t: 'state', view: viewFor(room.match, seat), events: eventsFor(events, seat) } });
-const statesAll = (room, events) => room.seats.map((s, i) => (s ? stateFor(room, i, events) : null)).filter(Boolean);
+/** A battle state for one seat; timer: ms left for the shot now (the turn timer), 0 when there is none. */
+const stateFor = (room, seat, events = [], now = 0) => ({ to: seat, msg: { t: 'state', view: viewFor(room.match, seat), events: eventsFor(events, seat), timer: room.deadline ? Math.max(0, room.deadline - now) : 0 } });
+const statesAll = (room, events, now = 0) => room.seats.map((s, i) => (s ? stateFor(room, i, events, now) : null)).filter(Boolean);
+
+/** The turn timer (rules.timer seconds for each shot): set again after every action, off outside a battle. */
+function armTimer(room, now) {
+  room.deadline = room.phase === 'battle' && room.match && !room.match.over && room.rules.timer ? now + room.rules.timer * 1000 : 0;
+}
+/** Time ran out: the server fires one random shot (at a cell that may be fired at) for the seat whose turn it is. */
+export function timeoutShot(room, now) {
+  if (room.phase !== 'battle' || !room.match || room.match.over || !room.deadline || now < room.deadline) return [];
+  const m = room.match, seat = m.turn, g = makeGrid(worldById(m.world)), board = m.players[seat].board, free = [];
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (isOpen(g, x, y) && canFireAt(board[y * m.w + x])) free.push([x, y]);
+  if (!free.length) { room.deadline = 0; return []; }
+  const [x, y] = free[Math.floor(Math.abs(Math.sin(now / 977 + seat)) * free.length) % free.length];
+  const res = act(m, seat, { t: 'fire', x, y });
+  if (!res.ok) { room.deadline = 0; return []; }
+  let out = room.seats.map((s, i) => (s ? { to: i, msg: { t: 'timeout', seat } } : null)).filter(Boolean);
+  if (m.over) {
+    room.wins[m.winner]++; room.phase = 'over'; room.deadline = 0;
+    for (const s of room.seats) if (s) { s.ready = false; s.setup = null; }
+    return out.concat(statesAll(room, res.events, now), toAll(room));
+  }
+  armTimer(room, now);
+  out = out.concat(statesAll(room, res.events, now));
+  return out;
+}
 
 export function join(room, token, now, makeId, nick = '') {
   let seat = token ? room.seats.findIndex((s) => s && s.token === token) : -1;
@@ -153,7 +178,7 @@ export function join(room, token, now, makeId, nick = '') {
   const s = room.seats[seat];
   s.gone = 0; s.sid = makeId(); room.emptySince = 0;
   const out = toAll(room);
-  if (room.match) out.push(stateFor(room, seat));
+  if (room.match) out.push(stateFor(room, seat, [], now));
   if (back && room.seats[1 - seat]) out.push({ to: 1 - seat, msg: { t: 'back' } });
   return { seat, sid: s.sid, out };
 }
@@ -165,13 +190,14 @@ function free(room, seat, now) {
     if (playing && room.phase === 'battle') {
       room.wins[other]++;
       // the match ends here: the one who stayed wins and gets the final state (both fleets, see finalBoards)
-      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other)); }
+      room.deadline = 0;
+      if (room.match && !room.match.over) { room.match.over = true; room.match.winner = other; out.push(stateFor(room, other, [], now)); }
     }
     out.push({ to: other, msg: { t: 'left', match: playing } });
     room.host = other;
     room.seats[other].ready = false; room.seats[other].setup = null;
   }
-  room.phase = 'lobby'; room.match = null;
+  room.phase = 'lobby'; room.match = null; room.deadline = 0;
   if (!anyoneHere(room)) room.emptySince = now;
   return out.concat(toAll(room));
 }
@@ -184,13 +210,14 @@ export function drop(room, seat, now) {
   return room.seats[1 - seat] ? [{ to: 1 - seat, msg: { t: 'gone' } }] : [];
 }
 export function expire(room, now) {
-  let out = [];
+  let out = timeoutShot(room, now);
   room.seats.forEach((s, i) => { if (s && s.gone && now - s.gone >= GRACE_MS) out = out.concat(free(room, i, now)); });
   return out;
 }
 export function nextAlarm(room) {
   const times = room.seats.filter((s) => s && s.gone).map((s) => s.gone + GRACE_MS);
   if (!anyoneHere(room) && room.emptySince) times.push(room.emptySince + EMPTY_MS);
+  if (room.deadline) times.push(room.deadline);
   return times.length ? Math.min(...times) : null;
 }
 export const ended = (room, now) => !anyoneHere(room) && !!room.emptySince && now - room.emptySince >= EMPTY_MS;
@@ -234,7 +261,8 @@ export function message(room, seat, msg, now, makeSeed) {
         const seats = [room.seats[0].setup, room.seats[1].setup];
         room.match = createMatch({ world: room.world, fleets: seats.map((x) => x.fleet), captains: seats.map((x) => x.captain), places: seats.map((x) => x.places), rules: room.rules, seed: makeSeed() });
         room.phase = 'battle';
-        return { out: toAll(room).concat(statesAll(room, [])), save: true };
+        armTimer(room, now);
+        return { out: toAll(room).concat(statesAll(room, [], now)), save: true };
       }
       return { out: toAll(room), save: true };
     }
@@ -242,9 +270,10 @@ export function message(room, seat, msg, now, makeSeed) {
       if (room.phase !== 'battle' || !room.match) return none;
       const res = act(room.match, seat, msg.t === 'fire' ? { t: 'fire', x: msg.x, y: msg.y } : { t: 'power', x: msg.x, y: msg.y, r: msg.r });
       if (!res.ok) return { out: [{ to: seat, msg: { t: 'nope', why: res.why } }], save: false };
-      let out = statesAll(room, res.events);
+      armTimer(room, now);
+      let out = statesAll(room, res.events, now);
       if (room.match.over) {
-        room.wins[room.match.winner]++; room.phase = 'over';
+        room.wins[room.match.winner]++; room.phase = 'over'; room.deadline = 0;
         for (const s of room.seats) if (s) { s.ready = false; s.setup = null; }
         out = out.concat(toAll(room));
       }
