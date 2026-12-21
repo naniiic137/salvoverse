@@ -191,6 +191,10 @@ kbd.cap.touch { background: #4fd8c0; box-shadow: inset 0 -3px 0 #1f8a78; }
 .stabs, .tabs2 { display: flex; gap: 2px; flex-wrap: wrap; align-items: flex-end; padding: 0 8px; }
 .stabs .btn, .tabs2 .btn { border-image-source: var(--sk-tab); border-bottom-width: 0; min-height: 44px; font-size: 11px; padding: 0 6px 2px; }
 .stabs .btn.on, .tabs2 .btn.on { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; }
+/* settings: one joined strip of equal tabs on a brass rail (not loose pills); the picked tab sits on the rail */
+.stabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 0; padding: 0; border-bottom: 4px solid #c89a3c; box-shadow: 0 2px 0 #24140c; margin-bottom: 6px; }
+.stabs .btn { min-width: 0; width: 100%; white-space: normal; line-height: 1.15; text-align: center; font-size: 10px; padding: 0 2px 2px; }
+.stabs .btn.on { min-height: 50px; }
 .settingsS .settings { padding: 4px 8px; }
 
 /* ---------- captains ---------- */
@@ -473,6 +477,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .tship small { font-size: 15px; }
   .row.go .btn { min-height: 50px; }
   .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stabs { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 2px; }
   .tools .btn { flex-direction: column; gap: 0; font-size: 9px; padding: 0; justify-content: center; }
   .bar { grid-template-columns: auto 1fr auto; }
   .turnline .plate { font-size: 11px; }

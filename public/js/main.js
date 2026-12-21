@@ -1184,6 +1184,7 @@ function finalView(fb) {
     const b = boards[seat];
     const cv = h('canvas.grid'), board = createBoard(cv);
     const lost = b.ships.filter((s) => s.sunk).length, left = b.ships.length - lost;
+    const never = b.ships.filter((s) => !s.sunk && s.hp.every((x, k) => x >= s.max[k])).length; // not one hit
     const label = fb.hotseat ? `P${seat + 1} · ${fb.names[seat]}` : seat === fb.seat ? `Your fleet` : `${fb.names[seat]}'s fleet`;
     // shots at this fleet came from the other side
     const by = 1 - seat;
@@ -1191,11 +1192,11 @@ function finalView(fb) {
     const view = { me: { ...b, ships: b.ships.map((s) => ({ ...s, cloaked: false })), cloak: null, notes: [] } };
     const el = h('div.fboard', {}, h('div.gwhead', {}, h(`span.plate${seat === fb.seat && !fb.hotseat ? '.teal' : '.red'}`, { text: label })),
       h('div.cv', {}, cv),
-      h('p.fsum2', { text: `${lost} sunk · ${left ? `${left} never found` : 'none left'}` }), h('p.fsum2', { text: sum }));
+      h('p.fsum2', { text: `${lost} sunk · ${left ? `${left} still afloat${never ? ` (${never} never found)` : ''}` : 'none left afloat'}` }), h('p.fsum2', { text: sum }));
     return { el, board, view };
   });
   const el = h('section.finals', { 'aria-label': 'Final boards: both fleets in full' }, h('h3', { text: 'Final boards' }),
-    h('p.hint', { text: 'Every ship, now in plain sight. Wrecks were sunk; a gold glow marks ships that were never found.' }),
+    h('p.hint', { text: 'Every ship, now in plain sight. Wrecks were sunk; a gold glow marks ships still afloat at the end.' }),
     h('div.fboards', {}, ...sides.map((s) => s.el)));
   const g = makeGrid(world);
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
