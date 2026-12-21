@@ -561,7 +561,9 @@ function setupScreen(mode) {
   let stage = null;
   const two = mode === 'hotseat';
   function paintStage() {
-    stage = versusStage(setupApi(), { world: w, foe, me, phone: isPhone(), foeRole: two ? 'Player 2' : 'Opponent', meRole: two ? 'Player 1' : 'You',
+    const pw = (s) => (!rules.powers || rules[`pow${s}`] === 'own' || rules[`pow${s}`] === 'random' ? null : rules[`pow${s}`]);
+    // the stage shows the match as the rules make it: the grid size, and a power picked for a side
+    stage = versusStage(setupApi(), { world: matchWorld(w, rules), mePower: pw(0), foePower: pw(1), foeNote: rules.powers && rules.pow1 === 'random' ? 'Gets a random power.' : null, meNote: rules.powers && rules.pow0 === 'random' ? 'Gets a random power.' : null, foe, me, phone: isPhone(), foeRole: two ? 'Player 2' : 'Opponent', meRole: two ? 'Player 1' : 'You',
       onFoe: () => pick('foe'), onMe: () => pick('me'), foeChange: two ? 'Change' : 'Choose rival' });
     holder.replaceChildren(stage);
     requestAnimationFrame(() => stage?._fit());
@@ -584,7 +586,7 @@ function setupScreen(mode) {
   sail.dataset.first = '';
   const el = h('div.screen.setup2', {}, header(MODE_NAMES[mode], titleScreen), holder,
     h('div.wsect', {}, h('h3.sect', {}, icon('map'), 'World'), strip),
-    h('div.setfoot', {}, modeRules(mode, rules), sail),
+    h('div.setfoot', {}, modeRules(mode, rules, { onChange: () => paintStage() }), sail),
     ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Pick', 'A'], backKeys], [['Tap a world', 'Pick it'], ['Change', 'Captains']]));
   show(mode, el, { world: w, frame: tickSprites });
   cur.resize = () => stage?._fit();
@@ -1384,7 +1386,7 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
   const buttons = h('div.row.rbtns', {}, next ? btn(next[0], () => next[1](), 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', () => again(), next ? '' : 'gold') : null, backB);
   buttons.firstChild.dataset.first = '';
   const el = h('div.screen.result', {},
-    h('div.rtitle', {}, textCanvas(title, { s: isPhone() ? 4 : innerHeight < 860 ? 5 : 6, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: null })),
+    h('div.rtitle', {}, textCanvas(title, { s: isPhone() ? 4 : innerHeight < 860 ? 5 : 6, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: '#24140c' })),
     h(`div.rmain${finals ? '' : '.noboards'}`, {}, capCol(left, 'foe'), tabs, bl ? bl.el : null, br ? br.el : null, capCol(right, 'me')),
     rewards.length ? h('ul.rewards.panel', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null,
     buttons,

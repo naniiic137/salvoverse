@@ -238,7 +238,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .wtile .wnum { position: absolute; left: 3px; top: 3px; min-width: 20px; padding: 2px 4px 1px; font: 400 10px/1 var(--pixel); color: #2a1806; background: #f2c14e; border: 2px solid #24140c; text-align: center; }
 .wtile .wlock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 12, 20, 0.55); }
 .wtile .wlock .ico { width: 24px; height: 24px; }
-.wtile b { font: 400 10px/1.25 var(--pixel); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wtile b { font: 400 10px/1.25 var(--pixel); padding: 0 4px; white-space: normal; overflow-wrap: normal; }
 .wtile .wicons { display: flex; gap: 2px; padding: 0 4px; min-height: 16px; align-items: center; }
 .wtile .wicons .ico { width: 16px; height: 16px; }
 .wtile .wicons small { font-size: 15px; line-height: 1; }
@@ -267,6 +267,13 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .pkcard small { font-size: 15px; line-height: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pkcard.on { border-image-source: var(--sk-teal); background: var(--paper-3); }
 .pkcard.locked small { color: var(--dim); }
+/* rule pickers (powers, worlds): whole names on up to two lines, never cut */
+.rpick { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.rpick .pkcard { justify-content: flex-start; }
+.rpick .pkcard small { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1; font-size: 16px; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.rpick .pkcard .wthumb { width: 72px; height: auto; }
+.pickval { display: inline-flex; align-items: center; gap: 6px; }
+.pickval .wthumb { width: 48px; height: auto; }
 .pkq { display: grid; place-items: center; width: 48px; height: 44px; font: 400 26px var(--pixel); color: var(--head); }
 .pkq.big { width: 120px; height: 140px; font-size: 64px; }
 .pkdetail { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
@@ -281,6 +288,8 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .lobbyside .btn.go { width: 100%; }
 .lobbymain { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .lobbymain .vstage { min-height: 260px; }
+/* tall PC screens: the stage takes the spare height instead of leaving an empty band under the rules */
+@media (min-width: 760px) { .lobbywrap { align-items: stretch; } .lobbyside { align-self: start; } .lobbymain .vstage { flex: 1; } }
 .lobbymain .wstrip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .lobbymain .wtile .wicons { display: none; }
 .codebox .score { font-size: 20px; color: var(--head); }
@@ -483,6 +492,9 @@ canvas.grid:focus { outline: none; }
 .rib .words { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .rib b { font: 400 17px/1.15 var(--pixel); letter-spacing: 2px; text-transform: uppercase; color: #fff8e8; text-shadow: 2px 2px 0 #24140c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rib small { font: 400 20px/1 var(--mono); color: #fff4dc; text-shadow: 1px 1px 0 #24140c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a long captain name ("Captain Blackgull's turn") wraps onto a second line rather than being cut */
+.rib b, .rib small { white-space: normal; overflow: visible; text-overflow: clip; }
+@media (max-width: 759px) { .rib b { font-size: 14px; letter-spacing: 1px; } }
 .rib.gold b { color: #2a1806; text-shadow: 1px 1px 0 #fff0b8; } .rib.gold small { color: #3a2010; text-shadow: none; }
 .rib .shots { margin-left: 4px; }
 @keyframes ribin { from { transform: translateY(-14px); opacity: 0; } }
