@@ -125,9 +125,18 @@ export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
       // final boards: a soft gold glow round every ship that was never found (sunk ones are wrecks already)
       if (o.reveal) {
         const glow = 0.55 + (o.anim === 'off' ? 0 : 0.25 * Math.sin(t / 500));
-        for (const s of v.me.ships) if (!s.sunk) for (const [x, y] of s.cells) {
-          ctx.strokeStyle = `rgba(255,209,102,${glow.toFixed(2)})`; ctx.lineWidth = Math.max(2, u * 2);
-          ctx.strokeRect(ox + x * cs + u, oy + y * cs + u, cs - 2 * u, cs - 2 * u);
+        // only the ship's outline (edges with no part of the same ship next to them), not a box per cell
+        const lw = Math.max(2, u * 2);
+        ctx.fillStyle = `rgba(255,209,102,${glow.toFixed(2)})`;
+        for (const s of v.me.ships) if (!s.sunk) {
+          const has = new Set(s.cells.map(([a, b]) => `${a},${b}`));
+          for (const [x, y] of s.cells) {
+            const X = ox + x * cs, Y = oy + y * cs;
+            if (!has.has(`${x},${y - 1}`)) ctx.fillRect(X, Y, cs, lw);
+            if (!has.has(`${x},${y + 1}`)) ctx.fillRect(X, Y + cs - lw, cs, lw);
+            if (!has.has(`${x - 1},${y}`)) ctx.fillRect(X, Y, lw, cs);
+            if (!has.has(`${x + 1},${y}`)) ctx.fillRect(X + cs - lw, Y, lw, cs);
+          }
         }
       }
     }

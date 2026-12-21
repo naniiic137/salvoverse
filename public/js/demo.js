@@ -12,7 +12,7 @@ export function runDemo(name, api) {
   const w = worldById(q.get('world') || '') || WORLDS[2];
   const turns = Number(q.get('turns') || 14);
   if (q.get('theme')) { api.S.theme = q.get('theme'); document.documentElement.dataset.theme = q.get('theme'); }
-  api.S.aiSpeed = 0; api.S.anim = 'less';
+  api.S.aiSpeed = 0; api.S.anim = 'less'; api.S.keepMatches = false; // made-up scenes are never kept for a refresh
   const caps = captainsOf(w.id);
   const rules = { shots: 1, extra: false, powers: true, charge: 'fast', touch: true, hazards: true, first: 0 };
   const rng = makeRng(42);
