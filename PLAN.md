@@ -1,0 +1,122 @@
+# Salvoverse: the plan
+
+> **Status (21/12/2026): version 0.1.0 is built and tested on the PC. Not published yet** (see section 8 for what the release needs).
+
+## 1. What it is
+
+A pixel-art, turn-based fleet-hunting game: both sides hide a fleet on a grid and take turns firing at the other side's hidden grid; sink everything to win. Its own name, its own worlds, captains, ships, creatures and art (all drawn in code). No outside assets, no outside network calls, works offline, phone and PC, touch / mouse / keyboard / controller.
+
+## 2. What is in 0.1
+
+| | Count | Notes |
+| --- | --- | --- |
+| Worlds | **15** | each with its own grid shape, palette, moving backdrop, hazards, factions, captains, fleets, powers and boss |
+| Captains | **35** | 2 per world (4 on the two war worlds, both sides), chibi pixel sprites drawn in code, idle blink + bob |
+| Captain powers | **35** | one per captain, themed to the world, built on 12 mechanics |
+| Ship / creature designs | **96** (+15 boss flagships) | 1 to 9 cells, lines, L, T, plus, U, Z, rings, stairs, pyramids; 16 art styles |
+| Bosses | **15** | one per world, own sprite, taunt, flagship (10–16 cells, armoured cells), escorts and tricks |
+| Modes | 5 | Campaign, Quick match, Gauntlet (boss rush), Same device (hide screen), Online 1v1 |
+| Tests | **70** | `npm test` (node --test, no packages) |
+
+### Worlds (in campaign order)
+
+| # | World | Factions | Grid | Hazards | AI |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Brinewake Shallows | Harbour Guild | 8×8 | – | Easy |
+| 2 | Kelpmarrow Reef | The Reefkin (sea creatures) | 9×9 | rocks | Easy |
+| 3 | Gullspire Isles | Gullspire Corsairs | 10×10 | islands | Easy |
+| 4 | Frostmere Floe | The Rimeborn (ice folk) | 10×10 | fog, ice holes | Normal |
+| 5 | Tidewrack Narrows | Brass Depths (divers, subs) | 11×9 | two currents | Normal |
+| 6 | Cindervault Sea | Magma Clans (golems, fire barges) | 10×10 octagon | rocks | Normal |
+| 7 | Glasswater Mirage | Glass Merchants | 11×11 diamond | – | Normal |
+| 8 | Lamplight Reach | The Admiralty | 12×12 | rocks | Hard |
+| 9 | Orbit Lattice | Lattice Automata (robots) | 10×10 | wrapping edges | Hard |
+| 10 | Shardbelt | Belt Miners **vs** Rockgnawers (humans vs aliens) | 11×11 | asteroids | Hard |
+| 11 | Nebula Hush | The Hushlings (saucers) | 11×10 | fog | Hard |
+| 12 | Driftcoil Stream | Comet Riders (rockets) | 12×10 | currents up and down | Hard |
+| 13 | Wellspring Singularity | The Void Choir | 12×12 | gravity wells | Brutal |
+| 14 | Halo Ring | Ring Builders (crystal folk) | 12×12 ring | hollow core | Brutal |
+| 15 | Hivecrown Void | Star Legion **vs** The Hive | 12×12 | wrap + fog + asteroids | Brutal |
+
+### Rules in short
+
+- Ships may lie across wrapping edges; never on rocks, wells or holes. Optional gap rule (ships may not touch).
+- Shots a turn: 1, 2, 3 or "fleet" (one per ship afloat, up to 5). Optional extra shot on a hit. Who starts: you / them / coin flip.
+- **Hazards:** a miss on a current drifts one cell on and lands again; a miss two cells from a gravity well is pulled in one cell and lands again; fog fades your old misses from your chart (you still can't fire there twice). Hazards can be switched off.
+- **Powers:** charge from firing (+1), landing hits (+1 more) and taking hits (+1). Full bar → one use a turn, then it rests 1–2 turns (no charging while resting). Charge speed slow / normal / fast; powers can be switched off.
+  Mechanics: reveal (3×3, line, row, diamond), fire (plus, X, 2×2, ring, line of 3/5, every other cell of a row), torpedo (runs from the edge to the first thing), count (unhit ship cells in a row/column), chain (spark jumps to touching ship cells), warp (through cloaks and armour), random shots, extra shots, decoy hull, repair, cloak (2 enemy turns), mines (a shot on one ends that turn).
+- **Bosses:** flagship with armoured cells (2 hits), escorts, regrowing cells, hatching small ships (up to 4), moving an untouched escort in phase 2, phase 2 at half flagship damage (+1 shot a turn), and a big power announced a turn ahead with its target cells marked red on your grid.
+- **Boss tiers:** each boss win raises the tier (when scaling is on). Higher tiers: smarter AI level, more escorts, +1/+2 shots, faster big power, faster healing/hatching, more armour. Gauntlet: boss after boss, one tier up each, a new hit-marker style every 3 bosses.
+- **AI:** easy (random + some chasing), normal (hunt on a checkerboard, chase hits), hard (probability map over every way the remaining ships can still lie), brutal (map + checkerboard hunting + always uses powers well). The AI and the bosses only ever read `viewFor()`: what they learned by firing. Tested: two different hidden fleets with the same knowledge get the same move.
+
+### Settings (FULL CONTROL)
+
+Game: sound, volume, vibration, theme (device/dark/light), animations (full/less/off), animation speed, hit marker style (colour-blind safe default, 7 more unlock in the Gauntlet), grid labels, bigger text, moving backdrop, confirm shots, computer speed, swipe between grids, show my fleet on their turn, controller rumble, hide screen (same device), only this world's captains (campaign, on by default), campaign difficulty (easier / planned / harder), unlock everything, boss fights (every world / every 2nd / last only / never), bosses get harder, starting tier, boss phases, boss warnings, wipe progress.
+Rules per mode (campaign, quick, same device, online, gauntlet each keep their own): shots a turn, extra shot on hit, captain powers, power charge, ships may touch, world hazards, who starts; Quick: computer level; Quick / Same device / Online: faction fleet or "my fleet" from the fleet editor.
+
+### Controls
+
+Touch / mouse: tap. Phone: one grid at a time, tabs or swipe to switch, 44 px+ targets. Keyboard: arrows, Enter/Space fire, P power, R turn, Tab switch grid, Esc pause / back, placement R rotate, F flip, A auto, N next ship. Controller: d-pad / stick, A fire, X power, Y turn, LB/RB switch grid, Start pause, B back; menus move with the d-pad.
+
+## 3. Online 1v1 (rooms/)
+
+- A Worker (`salvoverse-rooms`) with one Durable Object per 5-letter room code (same pattern as stackfall's rooms: SQLite-backed DO, free plan, hibernating sockets, ping auto-answers, no logs).
+- **The server runs the match** with the same `public/js/rules.js` (wrangler bundles it). Both fleets stay on the server; every placement, shot and power is checked there; each player is only sent `viewFor(their seat)` plus their own private event details. Nobody can read the other fleet from the browser.
+- Flow: create (host gets a code) → join → host picks world, rules and (optionally) a custom fleet → both Ready → each picks a captain and places → server checks and starts → shots → result, score kept in the room → Rematch.
+- Reconnect: a dropped player keeps the seat for 45 s and gets the battle state again. Leaving mid-battle gives the other side the win. Empty rooms are wiped after 20 minutes. No accounts, nothing stored after the room ends; only an optional 16-character nickname. Rate limit per socket; messages over 4 KB refused; only the live site and 127.0.0.1/localhost may connect.
+- Until it is published, `ROOM_SERVER` in `public/js/net.js` is empty and the Online screen says the server isn't switched on (everything else works). Local test: `cd rooms && npx wrangler dev --ip 127.0.0.1 --port 8787`, then open `http://127.0.0.1:8791/?rooms=local`.
+
+## 4. Files
+
+```
+public/            the whole game (served as it is)
+  index.html  css/style.css  sw.js  manifest.webmanifest  _headers  icons  fonts/ (Silkscreen, VT323, OFL)
+  js/main.js       screens and how they connect
+  js/rules.js      the rules (no screen, no network): grid, shapes, placing, firing, powers, bosses, views
+  js/ai.js         the computer captains
+  js/boss.js       boss tiers, the Gauntlet, rewards
+  js/board.js      one grid on screen (canvas): markers, aiming, animations, taps and swipes
+  js/sprites.js    all art in code: chibi captains, ships/creatures, world backdrops
+  js/settings.js   every setting + per-mode rules, with descriptions
+  js/progress.js   campaign progress, unlocks, saved fleet (localStorage, try/catch)
+  js/audio.js      WebAudio blips   js/ui.js  small helpers + controller   js/net.js  online link
+  js/demo.js       ready-made scenes for screenshots (?demo=battle&world=orbit&theme=light)
+  js/data/         worlds, captains, ships, powers, bosses
+rooms/             the online Worker (src/index.js shell, src/room.js rules) + wrangler.jsonc
+scripts/serve.mjs  local server with the real headers (npm start → http://127.0.0.1:8791)
+scripts/shots.mjs  hidden-Chrome screenshots at phone/PC sizes (no packages)
+scripts/icons.mjs  makes the icons
+test/              node --test
+```
+
+## 5. Checks done for 0.1
+
+- `npm test`: 70 tests (content completeness per world, shapes, placing incl. holes/rocks/wrap/gap rule, every power mechanic, fog/currents/gravity, win, views hide the enemy, AI fairness and finishing every world at every level, boss armour/phases/regen/spawn/move/warnings/scaling/Gauntlet/rewards, room server incl. hidden fleets, cheating attempts, reconnect, leave, wipe, rate limit, browser link reconnect, settings and progress cleaning, offline file list, no inline code, no outside addresses).
+- Hidden headless Chrome screenshots at 390×844 (phone, touch) and 1280×800 (PC), dark and light: title, campaign, world card, captains, placement, quick-match battle, boss intro, boss battle, results, settings, fleet editor, how to play, online, and click-through flows for quick match and same-device play (with the hide screen). No horizontal overflow, no console errors.
+
+## 6. Next (not in 0.1)
+
+1. Publish (section 8), then test online on two real phones.
+2. Music (optional, off by default) and more sound variety per world.
+3. More captain art detail: per-captain hand-tuned pixels for the boss sprites (bigger, 32×48), death/victory poses on results.
+4. Ship art: hand-placed details per design (cabins, guns, tentacles) instead of per-look patterns; sunk animation that breaks the hull apart.
+5. Campaign extras: stars per world (shots used, no ship lost), world intro cards, a drawn world map path.
+6. Cosmetics shop for Gauntlet rewards: grid themes, captain palette swaps.
+7. Online: spectate link, turn timer option, emoji reactions, best-of-3 matches.
+8. Boss variety: second boss power per boss, a "final boss" that uses two worlds' hazards.
+9. Fleet editor: name and save several fleets; share a fleet as a code.
+10. Tutorial match on world 1 with pointers.
+11. Accessibility: screen-reader descriptions of the grid (cell-by-cell announcer).
+
+## 7. Rules for working on it
+
+Plain files, no build step, no npm packages. Bump `VERSION` in `public/js/version.js`, `package.json` and `public/sw.js` with every release (a test checks the first two match). Add every new js file to `FILES` in `sw.js` (a test checks). No inline scripts/styles (strict CSP). Tests: `npm test` (concurrency 2). Screenshots: `npm start` in one shell, then `node scripts/shots.mjs <folder> name=demo=battle@390x844:6000`.
+
+## 8. What the release needs (not done here)
+
+1. **Worker** `salvoverse-rooms` (folder `rooms/`): `npx wrangler deploy` from `rooms/` with `CLOUDFLARE_ACCOUNT_ID` set. Suggested account: the **main** account (same pattern as `stackfall-rooms`; it uses no cron trigger, only a Durable Object). It creates the `Room` Durable Object class (migration `v1`, SQLite).
+2. Put the Worker's address into `ROOM_SERVER` in `public/js/net.js` (`wss://salvoverse-rooms.<account subdomain>.workers.dev`).
+3. In `public/_headers`, narrow `connect-src` from `wss://*.workers.dev` to that exact address (keep `ws://127.0.0.1:8787` only if wanted for local testing).
+4. **Pages** project **`salvoverse`** on the same account: `npx wrangler pages deploy public --project-name salvoverse --branch main` (from the repo root). The Worker only accepts sockets from `https://salvoverse.pages.dev` (and the PC); if the Pages name changes, change `originOk` in `rooms/src/room.js` too (and its test).
+5. Bump `salvoverse-v1` in `sw.js` if anything changes after the first deploy.
+6. GitHub repo: not created yet (the folder is a local git repo with commits).

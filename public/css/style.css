@@ -201,6 +201,7 @@ canvas.grid { image-rendering: pixelated; touch-action: none; display: block; }
 .modal-back { position: fixed; inset: 0; z-index: 20; background: rgba(4, 4, 14, 0.66); display: grid; place-items: center; padding: 16px; }
 .modal { width: min(560px, 100%); max-height: calc(100% - 8px); overflow-y: auto; background: var(--panel); border: 3px solid var(--lo); box-shadow: var(--bevel), 6px 6px 0 var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .modal-back.hide { background: var(--bg); }
+.modal-back.hide .modal { background: none; border: 0; box-shadow: none; align-items: center; }
 .pause, .setmodal { display: flex; flex-direction: column; gap: 10px; align-items: stretch; text-align: center; }
 .bossintro { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .bossintro .tier { font: 400 12px var(--pixel); color: var(--red); letter-spacing: 3px; text-transform: uppercase; }

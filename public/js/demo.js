@@ -55,6 +55,30 @@ export function runDemo(name, api) {
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;
     case 'quick': api.setupScreen('quick'); break;
+    case 'flow-quick': case 'flow-hotseat': {
+      // clicks through the real screens the way a player would
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const click = (sel, i = 0) => { const el = document.querySelectorAll(sel)[i]; if (!el) throw new Error(`no ${sel}`); el.click(); };
+      const tap = (cv, x, y) => {
+        // labels take 0.9 of a cell at the top and left (board.js)
+        const r = cv.getBoundingClientRect(), cs = r.width / (w.grid[0].length + 0.9);
+        const gx = r.left + (0.9 + x + 0.5) * cs, gy = r.top + (0.9 + y + 0.5) * cs;
+        for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'touch' }));
+      };
+      api.S.hideScreen = true;
+      (async () => {
+        api.titleScreen(); await wait(200);
+        click('.menu .btn', name === 'flow-quick' ? 1 : 3); await wait(200);
+        click(`.wchip`, WORLDS.indexOf(w)); await wait(100);
+        click('.row.sticky .btn'); await wait(200);
+        const pick = async () => { click('.capdetail .btn'); await wait(200); click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(250); };
+        await pick();
+        if (name === 'flow-hotseat') { click('.hidebox .btn'); await wait(200); await pick(); if (q.get('stop') === 'hide') return; click('.hidebox .btn'); await wait(300); }
+        const cv = document.querySelector('.gw.foe canvas');
+        for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; click('.modal-back.hide .btn'); await wait(900); } }
+      })().catch((e) => console.error(e));
+      break;
+    }
     default: api.titleScreen();
   }
   void viewFor;
