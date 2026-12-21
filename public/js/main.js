@@ -7,7 +7,9 @@ import { SHIPS, FLEET_SHIPS, shipById } from './data/ships.js';
 import { powerById } from './data/powers.js';
 import { BOSSES, BOSS_BY_WORLD, bossById } from './data/bosses.js';
 import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform } from './rules.js';
-import { aiNext } from './ai.js';
+import { aiNext, aiPlace, recordShots, chooseShot } from './ai.js';
+/** Where you shoot, game after game (this session only): the hard and brutal bots learn to hide elsewhere. */
+const aiHistory = {};
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
 import { SETTINGS, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
 import { loadProgress, saveProgress, wipeProgress, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
@@ -388,7 +390,7 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
   const taunt = h('p.taunt');
   const m = modal(h('div.bossintro', {},
     h('p.tier', { text: `Boss · tier ${setup.tier}` }),
-    h('div.stagebox', {}, bossSprite(bossId, isPhone() ? 4 : 6, { pose: 'angry' }), h('div.flag', {}, shipPic(b.flagship, isPhone() ? 12 : 16, true))),
+    h('div.stagebox', {}, bossSprite(bossId, isPhone() ? 4 : 6, { pose: 'angry' }), h('div.flag', {}, shipPic(b.flagship, isPhone() ? 14 : 24, true))),
     h('h2', {}, h('span.plate.red', { text: b.name })), h('p.title2', { text: b.title }),
     taunt,
     powerCard(setup.power, { compact: true, boss: true }),
@@ -668,7 +670,8 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
  */
 function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = null, extras = null }) {
   const g = makeGrid(world);
-  const places = seats.map((s) => s.places || autoPlace(g, s.fleet, makeRng(seedNow()), { touch: rules.touch }));
+  // the computer hides its fleet: hard and brutal steer away from where you usually shoot first (this session)
+  const places = seats.map((s) => s.places || (s.kind === 'ai' && aiPlace(g, s.fleet, s.level, makeRng(seedNow()), { touch: rules.touch, history: aiHistory })) || autoPlace(g, s.fleet, makeRng(seedNow()), { touch: rules.touch }));
   const match = createMatch({ world: world.id, fleets: seats.map((s) => s.fleet), captains: seats.map((s) => s.captain), places, rules, seed: seedNow(), boss });
   const aiRng = makeRng(seedNow());
   const session = {
@@ -731,7 +734,7 @@ const LOGMAX = 60;
 function battleScreen(session) {
   const world = session.world, g = makeGrid(world), x = session.extras || {};
   let tab = 'foe', cursor = [Math.floor(g.w / 2), Math.floor(g.h / 2)], hover = null, armed = null, powerMode = false, rot = 0, locked = false, aiTimer = null, busyTill = 0;
-  const log = [];
+  const log = [], myShots = [];
   const stats = { shots: [0, 0], hits: [0, 0], powers: [0, 0] };
   const v = () => session.view;
   const myTurn = () => !locked && v().mine && !session.over() && performance.now() >= busyTill;
@@ -911,6 +914,7 @@ function battleScreen(session) {
       const at = delay;
       if (e.k === 'shot') {
         stats.shots[e.by]++;
+        if (mineSide && !events.some((q) => q.k === 'power')) myShots.push(e.from ? [...e.from] : [e.x, e.y]);
         const good = ['hit', 'sunk', 'dent', 'pop'].includes(e.res);
         if (['hit', 'sunk', 'dent'].includes(e.res)) stats.hits[e.by]++;
         const kind = { sunk: 'sunk', hit: 'hit', dent: 'dent', deflect: 'deflect', pop: 'pop', mine: 'mine' }[e.res] || 'splash';
@@ -970,6 +974,7 @@ function battleScreen(session) {
     setTimeout(paintHud, delay + 30);
     if (session.over()) {
       locked = true;
+      if (['quick', 'campaign', 'boss', 'tutorial'].includes(session.mode)) recordShots(aiHistory, myShots);
       setTimeout(() => { const won = session.winnerIsMe(); (won ? sfx.win : sfx.lose)(); react(meSpr, won ? 'cheer' : 'angry', 0); react(foeSpr, won ? 'angry' : 'cheer', 0); showBanner(); if (won) coachSay('win'); }, delay + 200);
       setTimeout(() => { if (talkingNow()) { const wait = () => (talkingNow() ? setTimeout(wait, 300) : session.finish()); wait(); } else session.finish(); }, delay + 200 + P_().banner * 1.6);
       return;
@@ -1257,7 +1262,9 @@ function tutorialStart(then) {
   placeScreen.coach = (trig) => { const s = coach.on(trig); if (s) say(T.captain, s.lines); };
   placeScreen({ world: w, fleet, rules: T.rules, captain: T.captain, title: 'Tutorial: hide your fleet', onBack: () => { placeScreen.coach = null; finish(); then(); }, onDone: (places) => {
     placeScreen.coach = null;
-    startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach,
+    // a gentle first opponent: plain shots only (no mines or tricks while you learn)
+    const extras = { aiAct: (v, seat, r) => { const a = aiNext(v, seat.level, r); if (a?.t !== 'power') return a; const c = chooseShot(v, 'easy', r); return c ? { t: 'fire', x: c[0], y: c[1] } : null; } };
+    startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach, extras,
       seats: [{ kind: 'human', captain: T.captain, fleet, places }, { kind: 'ai', captain: T.rival, level: T.level, fleet: [...T.rivalFleet] }],
       onEnd: (won, stats) => { finish(); resultScreen({ won, stats, seats: [T.captain, T.rival], next: ['Continue', then], again: () => tutorialStart(then), back: then }); } });
   } });
