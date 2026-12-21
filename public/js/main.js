@@ -474,6 +474,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
         h('div.row.tools', {}, rotBtn, flipBtn, btn('Auto', auto), btn('Clear', clear, 'ghost')),
         h('div.row.go', {}, readyBtn))));
   paintTray();
+  el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   const resize = () => board.fit(world, S.labels);
   show('place', el, { world, frame: (t) => {
     tickSprites(t);
@@ -598,6 +599,7 @@ function battleScreen(session) {
 
   function setTab(t) { if (tab === t) return; tab = t; el.dataset.tab = t; sfx.move(); requestAnimationFrame(fit); }
   el.dataset.tab = tab;
+  el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   function fit() { foeBoard.fit(world, S.labels); meBoard.fit(world, S.labels); }
 
   function chip(box, seat, isMe) {
@@ -612,7 +614,7 @@ function battleScreen(session) {
       box._spr = bossId || capId;
     }
     box.querySelector('.nm').textContent = name;
-    box.querySelector('.pw').textContent = bossId ? `Phase ${vv.boss.phase} · tier ${vv.boss.tier}` : pw ? pw.name : 'No power';
+    box.querySelector('.pw').textContent = bossId ? (isPhone() ? `Phase ${vv.boss.phase} · T${vv.boss.tier}` : `Phase ${vv.boss.phase} · tier ${vv.boss.tier}`) : pw ? pw.name : 'No power';
     const fill = bossId ? (vv.boss.pending ? 1 : 1 - Math.max(0, vv.boss.next) / Math.max(1, bossSetupEvery())) : pw && vv.rules.powers ? Math.min(1, side.charge / side.need) : 0;
     box.querySelector('.meter i').style.width = `${Math.round(fill * 100)}%`;
     box.classList.toggle('ready', !!(isMe && vv.me.canPower));
@@ -644,7 +646,9 @@ function battleScreen(session) {
   function pushLog(text, cls = '') {
     log.unshift({ text, cls });
     if (log.length > LOGMAX) log.pop();
-    logBox.replaceChildren(...log.slice(0, isPhone() ? 6 : 4).map((l) => h(`p${l.cls ? `.${l.cls}` : ''}`, { text: l.text })));
+    // as many whole lines as the box holds (phones give it the rest of the screen)
+    const fits = isPhone() ? Math.max(2, Math.floor((logBox.clientHeight - 14) / 19)) : 4;
+    logBox.replaceChildren(...log.slice(0, fits || 4).map((l) => h(`p${l.cls ? `.${l.cls}` : ''}`, { text: l.text })));
   }
   const cellName = (x, y) => `${'ABCDEFGHIJKLMNOP'[x]}${y + 1}`;
   const who = (by) => (by === session.seat ? 'You' : session.names[by]);

@@ -117,7 +117,7 @@ nav.small { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .val { min-width: 112px; min-height: 44px; background: var(--panel-2); border: 3px solid var(--lo); box-shadow: var(--bevel); font: 400 12px var(--pixel); padding: 6px 10px; cursor: pointer; flex-shrink: 0; }
 .val.on { background: var(--mint); color: #06241f; }
 .stabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.stabs .btn { min-height: 40px; font-size: 11px; padding: 6px 10px; }
+.stabs .btn { min-height: 44px; font-size: 11px; padding: 6px 10px; }
 
 /* ---------- captains ---------- */
 .capwrap { display: grid; grid-template-columns: 1fr 380px; gap: 14px; align-items: start; }
@@ -168,13 +168,16 @@ canvas.grid { image-rendering: pixelated; touch-action: none; display: block; }
 .chip.foe .meter i { margin-left: auto; background: var(--red); }
 .chip.ready { border-color: var(--gt); }
 .chip.active { box-shadow: 0 0 0 3px var(--mint); }
+.bar > .btn { background: var(--glass); }
 .chip .sprite { width: 48px; height: 74px; flex-shrink: 0; }
 .turnbox { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; }
-.turnbox b { font: 400 13px var(--pixel); color: var(--gt); }
+.turnbox b { font: 400 15px var(--pixel); color: var(--gt); text-shadow: 2px 2px 0 var(--shadow); background: var(--glass); padding: 6px 10px; white-space: nowrap; }
 .shots { display: flex; gap: 3px; min-height: 10px; }
 .shots i { width: 10px; height: 10px; background: var(--mint); }
 .tabs { display: none; gap: 6px; }
 .tabs .btn { flex: 1; }
+/* the grid you are looking at: its tab is lit (phones show one grid at a time) */
+.battle[data-tab="foe"] .tabs .btn:first-child, .battle[data-tab="me"] .tabs .btn:last-child { background: var(--mint); color: #06241f; border-color: var(--mint); }
 .grids { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
 .gw { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-height: 0; }
 .gw h3 { text-align: center; }
@@ -189,9 +192,12 @@ canvas.grid { image-rendering: pixelated; touch-action: none; display: block; }
 .btn.fire { min-width: 120px; font-size: 16px; }
 .fleetlist { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; justify-content: center; min-height: 20px; }
 .fs { background: none; border: 0; padding: 0; }
+.fsum .pics { display: flex; flex-wrap: wrap; gap: 4px; }
+.fsum .pics .fs { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 4px; border: 2px dashed transparent; cursor: pointer; }
+.fsum .pics .fs:hover, .fsum .pics .fs:focus-visible { border-color: var(--red); }
 .fs.sunk { opacity: 0.3; filter: grayscale(1); }
 .log { background: var(--glass); border: 3px solid var(--lo); padding: 4px 10px; height: calc(4 * 19px + 14px); display: flex; flex-direction: column; gap: 0; overflow: hidden; flex-shrink: 0; }
-.log p { font-size: 18px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log p { flex-shrink: 0; font-size: 18px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log p.dim { color: var(--dim); }
 .log p.big { color: var(--gt); }
 .log p.warn { color: var(--warn); }
@@ -261,18 +267,23 @@ canvas.grid { image-rendering: pixelated; touch-action: none; display: block; }
   .capdetail .txt { gap: 5px; }
   .capdetail .quote { display: none; }
   .capgrid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .placewrap .cv { min-height: 0; height: min(92vw, 52vh); flex: none; }
+  .placewrap .cv { min-height: 0; height: min(calc(92vw * var(--ar, 1)), 52vh); flex: none; }
   .tray { grid-template-columns: repeat(3, 1fr); }
   .bar { grid-template-columns: 1fr 1fr auto; grid-template-areas: 'me foe pause' 'turn turn turn'; }
   .bar .chip.me { grid-area: me; } .bar .chip.foe { grid-area: foe; } .bar .turnbox { grid-area: turn; flex-direction: row; justify-content: center; gap: 10px; min-width: 0; } .bar > .btn { grid-area: pause; }
   .chip .sprite { width: 36px; height: 56px; }
   .chip { padding: 3px 6px; gap: 6px; }
+  /* long names (bosses) take two short lines instead of being cut off */
+  .chip .nm { white-space: normal; font-size: 10px; line-height: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .chip small { font-size: 14px; }
+  .turnbox b { font-size: 13px; padding: 2px 8px; }
   .tabs { display: flex; }
   .grids { grid-template-columns: 1fr; }
   .battle[data-tab="foe"] .gw.me, .battle[data-tab="me"] .gw.foe { display: none; }
   .gw h3 { display: none; }
   .gw { padding: 0; }
-  .gw .cv { height: min(92vw, 50vh); flex: none; }
+  /* --ar: the grid's height / width (set by the page), so a wide grid leaves no empty band */
+  .gw .cv { height: min(calc(92vw * var(--ar, 1)), 50vh); flex: none; }
   .btn.power { min-width: 0; flex: 1; }
   .grids { flex: none; }
   .log { height: auto; flex: 1; min-height: 48px; }
