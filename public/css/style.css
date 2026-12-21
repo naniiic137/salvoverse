@@ -408,6 +408,9 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .warnbox { color: var(--warn); padding: 6px 10px; border-left: 6px solid var(--warn); background: var(--paper-2); }
 .codebox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; }
 .codebox b { font: 400 40px var(--pixel); letter-spacing: 8px; color: var(--head); user-select: text; }
+.codebox small { font-size: 18px; }
+.hostbox h3 { font: 400 13px var(--pixel); color: var(--head); letter-spacing: 1px; margin: 6px 0 4px; }
+.hostbox .hint, .hostbox p { color: var(--ink); }
 .invite { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, 100%); }
 .invite .btn.big { width: 100%; min-height: 56px; font-size: 15px; }
 .invite .linkf { font-size: 18px; text-align: center; }

@@ -7,6 +7,8 @@ A pixel-art, turn-based fleet-hunting game. Hide your fleet, hunt theirs, across
 - **96 ship and creature designs** from 1 to 9 cells, plus 15 boss flagships with armoured cells.
 - **Modes:** campaign (a duel and a boss in every world), quick match, the Gauntlet (boss after boss, harder each time), same-device play with a hide screen, and online 1v1 with a room code (the server keeps both fleets hidden and checks every shot).
 - **Practice**: a sandbox with a cheat panel (any power, X-ray, free fire, god mode, undo, step the bot); nothing in it counts.
+- **Final boards** after every match: both fleets in full (wrecks, ships never found glow gold, every shot, mines and decoys) with a summary per side. Online, the server sends the other fleet only once the match is over.
+- **A refresh loses nothing:** a local match is kept after every shot and offered back; online play rejoins your seat. Invite a friend with a link (`#join=CODE`, shared or copied) or its QR code.
 - A **cozy pixel adventure** look: wooden and brass framed menus, layered pixel scenes per world, an illustrated world map, big chibi captains beside the grids, a guided tutorial, plain-word power cards and hazard explanations, and a calm default speed.
 - Works offline, on phones and PCs, with touch, mouse, keyboard or a controller. Every feature has its own settings.
 

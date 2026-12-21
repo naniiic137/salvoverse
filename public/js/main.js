@@ -1504,9 +1504,9 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
       } else hostBox.append(h('p', { text: `World: ${w.name}. Shots a turn: ${r.rules.shots}. Powers: ${r.rules.powers ? 'on' : 'off'}. The host picks.` }));
       const me = r.seats[r.you];
       const el2 = h('div.screen.lobby', {}, header('Room', () => { net?.close(); onlineScreen(); }),
-        h('div.codebox', {}, h('small', { text: 'Room code' }), h('b', { text: r.code }), r.seats.some((x) => !x) ? inviteBox(r.code) : null),
+        h('div.codebox.panel', {}, h('small', { text: 'Room code' }), h('b', { text: r.code }), r.seats.some((x) => !x) ? inviteBox(r.code) : null),
         r.wins.some(Boolean) ? h('p.hint', { text: `Score: ${r.wins[r.you]} – ${r.wins[1 - r.you]}` }) : null,
-        seatsRow, hostBox,
+        seatsRow, h('div.panel.hostbox', {}, hostBox),
         h('div.row.sticky', {}, btn(me?.ready ? 'Not ready' : 'Ready!', () => link.send({ t: 'ready', on: !me?.ready }), 'gold')));
       show('lobby', el2, { world: w, leave: null });
     }
@@ -1523,7 +1523,8 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
       session = {
         mode: 'online', world: w, rules: r.rules, seats: [], boss: null, seat: room.view.seat, view: room.view,
         extras: { sendAim: (m) => link.send(m) },
-        names: [0, 1].map((s) => { const nk = r.seats[s]?.nick; const c = captainById(s === room.view.seat ? room.view.me.captain : room.view.foe.captain); return s === room.view.seat ? (c?.name || 'You') : `${c?.name || 'Rival'}${nk ? ` (${nk})` : ''}`; }),
+        // the same captain on both sides (and no nickname): the other one is marked so the log reads clearly
+        names: [0, 1].map((s) => { const nk = r.seats[s]?.nick; const c = captainById(s === room.view.seat ? room.view.me.captain : room.view.foe.captain); const same = room.view.me.captain === room.view.foe.captain; return s === room.view.seat ? (c?.name || 'You') : `${c?.name || 'Rival'}${nk ? ` (${nk})` : same ? ' (rival)' : ''}`; }),
         act(a) { if (!link.send(a)) return { ok: false, why: 'Not connected right now.' }; return { ok: true }; },
         refresh() { session.view = room.view; },
         afterPlay() {},

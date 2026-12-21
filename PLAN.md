@@ -60,6 +60,13 @@ Rules per mode (campaign, quick, same device, online, gauntlet each keep their o
 
 Touch / mouse: tap. Phone: one grid at a time, tabs or swipe to switch, 44 px+ targets. Keyboard: arrows, Enter/Space fire, P power, R turn, Tab switch grid, Esc pause / back, placement R rotate, F flip, A auto, N next ship. Controller: d-pad / stick, A fire, X power, Y turn, LB/RB switch grid, Start pause, B back; menus move with the d-pad.
 
+### Added in the 0.2 test round (21/12)
+
+- **Final boards** on every result screen (`finalView` in main.js, `finalBoards()` in rules.js): both grids, every ship (sunk = wreck, never found = gold glow), all shots, mines, decoys, a summary per side. `viewFor()` carries `final` only when the match is over, so the room server sends the other fleet only then; when a player leaves mid-battle, the one who stays wins and gets that final state.
+- **Matches survive a refresh** (Settings › Keep matches after a refresh, on): local matches (campaign, boss, Gauntlet, quick, same device, practice; not the tutorial) are saved to `salvoverse.match` after every shot and offered back at start (Continue / New game). Online keeps the room code and seat token in sessionStorage (this tab only) and rejoins by itself.
+- **Invite links:** `https://<site>/#join=CODE` (a fragment: the code never reaches a server log), a big Share invite link button (share sheet on phones, copy on PCs), the link in a box, and a QR code drawn in code (`js/qr.js`).
+- The tutorial's scripted opponent never sinks a learner's last ship (real bots never see your fleet).
+
 ## 3. Online 1v1 (rooms/)
 
 - A Worker (`salvoverse-rooms`) with one Durable Object per 5-letter room code (SQLite-backed DO, free plan, hibernating sockets, ping auto-answers, no logs). **The Worker has no public address at all** (`workers_dev: false`, no routes, no preview links).
