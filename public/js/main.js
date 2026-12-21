@@ -657,7 +657,9 @@ function battleScreen(session) {
     logBox.replaceChildren(...log.slice(0, fits || 4).map((l) => h(`p${l.cls ? `.${l.cls}` : ''}`, { text: l.text })));
   }
   const cellName = (x, y) => `${'ABCDEFGHIJKLMNOP'[x]}${y + 1}`;
-  const who = (by) => (by === session.seat ? 'You' : session.names[by]);
+  // on one device both players read the same log, so it names them (P1 Ottoline, P2 Hollis) instead of 'You'
+  const shared = session.mode === 'hotseat';
+  const who = (by) => (shared ? `P${by + 1} ${session.names[by].split(' ')[0]}` : by === session.seat ? 'You' : session.names[by]);
 
   // ----- doing things -----
   function aimCells(x, y) {
@@ -719,7 +721,7 @@ function battleScreen(session) {
           miss: `${who(e.by)} fired at ${cellName(e.x, e.y)}${e.drift ? ' (it drifted)' : ''}: miss.`,
           hit: `${who(e.by)} hit something at ${cellName(e.x, e.y)}!`,
           dent: `${who(e.by)} dented armour at ${cellName(e.x, e.y)}: hit it again.`,
-          sunk: `${who(e.by)} sank ${mineSide ? 'their' : 'your'} ${e.ship}!`,
+          sunk: shared ? `${who(e.by)} sank ${who(1 - e.by)}'s ${e.ship}!` : `${who(e.by)} sank ${mineSide ? 'their' : 'your'} ${e.ship}!`,
           deflect: `A shot at ${cellName(e.x, e.y)} bounced off a cloak.`,
           pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)}. It was never real!`,
           mine: `${who(e.by)} hit a mine at ${cellName(e.x, e.y)}! Turn over.`,
@@ -739,11 +741,11 @@ function battleScreen(session) {
       } else if (e.k === 'count') pushLog(`${who(e.by)} counted ${e.n} unhit ship cell(s) in ${e.axis === 'row' ? `row ${e.i + 1}` : `column ${'ABCDEFGHIJKLMNOP'[e.i]}`}.`);
       else if (e.k === 'torpedo') { setTimeout(() => { e.path.forEach(([cx, cy], k) => setTimeout(() => boardFor.effect('fire', cx, cy, 300), k * 30)); }, at); if (e.stop) pushLog('The torpedo hit a rock.', 'dim'); }
       else if (e.k === 'heal' || e.k === 'regen') { const bd = mineSide ? meBoard : foeBoard; setTimeout(() => bd.effect('heal', e.x, e.y, 900), at); pushLog(e.k === 'regen' ? `${session.names[e.by]} regrew a cell of ${e.ship} at ${cellName(e.x, e.y)}!` : `${who(e.by)} patched a hole at ${cellName(e.x, e.y)}.`, 'warn'); }
-      else if (e.k === 'decoy') pushLog(mineSide ? 'Your decoy hull is out there now.' : `${who(e.by)} launched a decoy somewhere.`);
-      else if (e.k === 'veil') pushLog(mineSide ? 'Your biggest ship is hidden for 2 enemy turns.' : `${who(e.by)} hid a ship!`);
-      else if (e.k === 'unveil') pushLog(e.by === session.seat ? 'Your hidden ship is visible again.' : 'Their hidden ship is back in sight.', 'dim');
-      else if (e.k === 'mines') pushLog(mineSide ? `${e.n} mines hidden in your waters.` : `${who(e.by)} hid ${e.n} mines. Careful!`);
-      else if (e.k === 'shots') pushLog(`${who(e.by)} get${e.by === session.seat ? '' : 's'} ${e.n} more shots!`);
+      else if (e.k === 'decoy') pushLog(mineSide && !shared ? 'Your decoy hull is out there now.' : `${who(e.by)} launched a decoy somewhere.`);
+      else if (e.k === 'veil') pushLog(mineSide && !shared ? 'Your biggest ship is hidden for 2 enemy turns.' : `${who(e.by)} hid a ship!`);
+      else if (e.k === 'unveil') pushLog(shared ? `${who(e.by)}'s hidden ship is back in sight.` : e.by === session.seat ? 'Your hidden ship is visible again.' : 'Their hidden ship is back in sight.', 'dim');
+      else if (e.k === 'mines') pushLog(mineSide && !shared ? `${e.n} mines hidden in your waters.` : `${who(e.by)} hid ${e.n} mines. Careful!`);
+      else if (e.k === 'shots') pushLog(`${who(e.by)} get${e.by === session.seat && !shared ? '' : 's'} ${e.n} more shots!`);
       else if (e.k === 'spawn') pushLog(`${session.names[e.by]} hatched a ${e.name}!`, 'warn');
       else if (e.k === 'moved') pushLog(`${session.names[e.by]} moved its ${e.name}!`, 'warn');
       else if (e.k === 'warn') { if (S.bossWarn) setTimeout(() => sfx.warn(), at); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn ? ' (marked on your grid)' : ''}!`, 'warn'); }
