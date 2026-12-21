@@ -55,6 +55,22 @@ export function runDemo(name, api) {
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;
     case 'quick': api.setupScreen('quick'); break;
+    case 'practice': api.practiceStart(); break;
+    case 'cheats': {
+      // straight into a practice battle with the cheat panel open
+      api.P.practice = { world: w.id, xray: true, charge: true };
+      api.practiceStart();
+      setTimeout(() => { document.querySelector('.row.sticky .btn')?.click(); setTimeout(() => { document.querySelectorAll('.tools .btn')[2]?.click(); setTimeout(() => { document.querySelector('.row.go .btn')?.click(); setTimeout(() => document.querySelector('.cheat .chead .btn')?.click(), 500); }, 150); }, 300); }, 400);
+      break;
+    }
+    case 'tutorial': api.tutorialStart(api.titleScreen); break;
+    case 'talk': api.titleScreen(); setTimeout(() => api.say('ottoline', ['Ahoy! I\'m Ottoline. Let\'s sink a few boats together.']), 200); break;
+    case 'legend': {
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[caps.length - 1].id, 1);
+      api.startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[caps.length - 1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      setTimeout(() => { document.querySelector('.modal-back .btn')?.click(); document.querySelector('.bar .btn:last-child')?.click(); }, 900);
+      break;
+    }
     case 'flow-quick': case 'flow-hotseat': {
       // clicks through the real screens the way a player would
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -124,7 +124,7 @@ function seaLayer(L, W, H, hz) {
     put(0, hz, W, 1, shade(L.sea[0], 0.25));
     for (let row = 0; row < 14; row++) {
       const y = hz + 3 + (row * row * 0.012 + row * 0.06) * (H - hz) * 0.9, gap = 14 + row * 4, len = 2 + row * 0.6;
-      for (let X = (row * 7) % gap; X < W; X += gap) { put(X, y, len, 1, row < 3 ? shade(L.sea[0], 0.3) : L.foam); if (row > 6 && L.lava) put(X + 1, y - 1, 1, 1, '#ffe2a0'); }
+      for (let X = hash(row + 900) * gap, k = 0; X < W; X += gap * (0.6 + hash(row * 31 + k++) * 0.8)) { put(X, y, len, 1, row < 3 ? shade(L.sea[0], 0.3) : L.foam); if (row > 6 && L.lava) put(X + 1, y - 1, 1, 1, '#ffe2a0'); }
     }
     if (L.floes) for (let k = 0; k < 7; k++) { const X = hash(k + 600) * W, Y = hz + 6 + hash(k + 610) * (H - hz - 14), w = 10 + hash(k + 620) * 18; put(X, Y, w, 3, '#e8f4fa'); put(X + 2, Y + 3, w - 2, 1, '#9ab8cc'); }
   });
@@ -153,7 +153,7 @@ export function createScene(canvas) {
   function slide(img, off, y = 0) { if (!img) return; const o = ((off % W) + W) % W; ctx.drawImage(img, Math.round(-o), y); ctx.drawImage(img, Math.round(W - o), y); }
   function draw(t, world, { motion = 'gentle', calm = false, extra = null } = {}) {
     if (!W) resize();
-    if (!cache || cache.id !== world.id) build(world);
+    if (!cache || cache.world !== world) { build(world); cache.world = world; }
     const t0 = performance.now();
     const { L, hz } = cache;
     const m = (motion === 'still' ? 0 : motion === 'lively' ? 1 : 0.4) * (calm ? 0.12 : 1);
@@ -196,7 +196,7 @@ export function createScene(canvas) {
 
 /** The title's ship: a little galleon bobbing across the sea (drawn on the scene). */
 export function titleShip(ctx, W, H, t, hz) {
-  const x = Math.round(W * 0.62 + Math.sin(t / 4000) * W * 0.05), y = Math.round(hz + (H - hz) * 0.35 + Math.sin(t / 600) * 1.2);
+  const x = Math.round(W * (W > 260 ? 0.16 : 0.22) + Math.sin(t / 4000) * W * 0.04), y = Math.round(hz + (H - hz) * 0.35 + Math.sin(t / 600) * 1.2);
   const P = (dx, dy, w, hh, col) => R(ctx, x + dx, y + dy, w, hh, col);
   P(-22, 4, 46, 3, 'rgba(0,0,0,0.18)');
   P(-20, -2, 40, 6, '#7a4a28'); P(-18, 4, 36, 2, '#5a3018'); P(-20, -2, 40, 1, '#a86a3a'); P(20, -4, 4, 4, '#7a4a28'); P(-22, -5, 5, 4, '#6a3c20');

@@ -153,6 +153,16 @@ export function pixelText(ctx, str, X, Y, { s = 2, col = '#fff', shadow = null, 
   if (outline) for (const [dx, dy] of [[-s, 0], [s, 0], [0, -s], [0, s]]) pass(dx, dy, outline);
   pass(0, 0, col);
 }
+/** One letter, s pixels a dot; top: only its top row of dots (a highlight). */
+export function pixelLetter(ctx, ch, X, Y, s, col, top = 0) {
+  const g = FONT[String(ch).toUpperCase()] || FONT['?'];
+  ctx.fillStyle = col;
+  for (let r = 0; r < 7; r++) for (let q = 0; q < 5; q++) {
+    if (!g[r][q]) continue;
+    if (top && r > 0 && g[r - 1][q]) continue;
+    ctx.fillRect(X + q * s, Y + r * s, s, top ? Math.max(1, Math.floor(s / 2)) : s);
+  }
+}
 /** A canvas with a banner text on it (logo, turn banner, VICTORY). */
 export function textCanvas(str, { s = 4, col = '#fff', shadow = PAL.ink, outline = PAL.ink, pad = 2 } = {}) {
   const w = textWidth(String(str)) * s + pad * 2 * s + s * 2, hh = 7 * s + pad * 2 * s + s * 3;

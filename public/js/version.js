@@ -1,2 +1,2 @@
 // The version shown on the title screen. Bump it (and VERSION in sw.js) with every release.
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';

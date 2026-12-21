@@ -1,0 +1,220 @@
+// Practice: a sandbox. Pick any world and switch each hazard on or off, any captain
+// with ANY power, the bot's level and speed, extra ships, a boss; then play with a
+// cheat panel (infinite charge, X-ray, shots a turn or free fire, god mode, undo,
+// reveal a cell, step the bot one turn at a time, restart). Nothing here counts for
+// the campaign, unlocks or the Gauntlet; its own settings are kept apart (P.practice).
+// The pure parts (cleanPractice, practiceWorld, applyCheats, extraShips) are tested.
+
+import { WORLDS, worldById, WORLD_BY_ID, LEVELS } from './data/worlds.js';
+import { CAPTAINS, captainById, captainsOf } from './data/captains.js';
+import { POWERS, powerById } from './data/powers.js';
+import { BOSSES, bossById } from './data/bosses.js';
+import { shipById } from './data/ships.js';
+import { K, makeGrid, autoPlace, makeRng, fleetFor, viewFor, idx, isOpen, canFireAt } from './rules.js';
+import { aiNext } from './ai.js';
+import { bossSetup, fitBossFleet } from './boss.js';
+import { hazardsIn, HAZARDS } from './explain.js';
+
+const T = (key, label, desc, def) => ({ key, label, desc, type: 'toggle', def });
+const CH = (key, label, desc, choices, def) => ({ key, label, desc, type: 'choice', choices, def });
+/** Every practice option (kept in P.practice, never in the real settings). */
+export const PRACTICE = [
+  CH('world', 'World', 'Where to play.', WORLDS.map((w) => [w.id, w.name]), 'brinewake'),
+  T('hz_rocks', 'Rocks / asteroids', 'Keep the world\'s rocks.', true),
+  T('hz_holes', 'Holes', 'Keep the holes (odd grid shapes).', true),
+  T('hz_fog', 'Fog', 'Misses fade from your chart.', true),
+  T('hz_currents', 'Currents', 'Misses drift along the arrows.', true),
+  T('hz_wells', 'Gravity wells', 'Misses near a well are pulled in.', true),
+  T('hz_wrap', 'Wrapping edges', 'Edges join up.', true),
+  CH('captain', 'Your captain', 'Any captain.', CAPTAINS.map((c) => [c.id, c.name]), 'ottoline'),
+  CH('power', 'Your power', 'Any power from any captain ("Own" keeps the captain\'s).', [['own', 'Own'], ...Object.values(POWERS).filter((p) => !p.boss).map((p) => [p.id, p.name])], 'own'),
+  CH('foe', 'Opponent', 'A captain, or a boss.', [['captain', 'Captain'], ...BOSSES.map((b) => [`boss:${b.id}`, `Boss: ${b.name}`])], 'captain'),
+  CH('tier', 'Boss tier', 'How strong a boss is.', [[1, '1'], [3, '3'], [5, '5'], [8, '8'], [12, '12'], [20, '20']], 1),
+  CH('level', 'Bot level', 'How sharp the computer is.', LEVELS.map((l) => [l, l[0].toUpperCase() + l.slice(1)]), 'normal'),
+  CH('botSpeed', 'Bot speed', 'How long the bot thinks.', [[0, 'Instant'], [250, 'Fast'], [700, 'Normal'], [1400, 'Slow']], 700),
+  CH('shots', 'Shots a turn', '1 to 10, or fire freely without turns.', [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, String(n)]), ['free', 'Free fire']], 1),
+  CH('mine', 'Your extra ships', 'Extra small ships for you.', [[0, '0'], [1, '1'], [2, '2'], [3, '3']], 0),
+  CH('theirs', 'Their extra ships', 'Extra small ships for them.', [[0, '0'], [1, '1'], [2, '2'], [3, '3']], 0),
+  T('placeFoe', 'Place their ships', 'Hide the enemy fleet yourself before the battle.', false),
+  T('charge', 'Infinite power', 'Your power is always full and never rests.', false),
+  T('xray', 'X-ray', 'See every enemy ship (faintly).', false),
+  T('god', 'God mode', 'Your ships can\'t be sunk: every hit only dents.', false),
+  T('pass', 'Bot passes', 'The bot never fires.', false),
+  T('step', 'Step mode', 'The bot waits for the Step button each turn.', false),
+  T('slow', 'Slow motion', 'Every blast and splash plays slowly.', false),
+];
+export const practiceDefaults = () => Object.fromEntries(PRACTICE.map((d) => [d.key, d.def]));
+export function cleanPractice(raw) {
+  const out = practiceDefaults();
+  if (raw && typeof raw === 'object') for (const d of PRACTICE) {
+    const v = raw[d.key];
+    if (d.type === 'toggle' ? typeof v === 'boolean' : d.choices.some(([c]) => c === v)) out[d.key] = v;
+  }
+  return out;
+}
+
+/** The practice copy of a world, with the chosen hazards taken out (registered as world 'practice'). */
+export function practiceWorld(cfg) {
+  const base = worldById(cfg.world) || WORLDS[0];
+  const grid = base.grid.map((row) => [...row].map((ch) => {
+    if (ch === '#' && !cfg.hz_rocks) return '.';
+    if (ch === '_' && !cfg.hz_holes) return '.';
+    if ('<>^v'.includes(ch) && !cfg.hz_currents) return '.';
+    if (ch === 'O' && !cfg.hz_wells) return '.';
+    return ch;
+  }).join(''));
+  const w = { ...base, id: 'practice', base: base.id, name: `${base.name} (practice)`, grid, fog: base.fog && cfg.hz_fog, wrap: base.wrap && cfg.hz_wrap };
+  WORLD_BY_ID.practice = w;
+  return w;
+}
+/** n small extra ships from the world's own fleets. */
+export function extraShips(world, n) {
+  const pool = [...new Set(world.factions.flatMap((f) => f.fleet))].map(shipById).filter(Boolean).sort((a, b) => a.size - b.size);
+  return Array.from({ length: n }, (_, i) => pool[i % Math.min(3, pool.length)].id);
+}
+/**
+ * The cheats that change the match itself, applied before each of your actions and after each of theirs.
+ * Only seat 0 (you) is helped. → nothing (changes the match in place).
+ */
+export function applyCheats(m, cfg) {
+  const me = m.players[0];
+  if (cfg.power && cfg.power !== 'own' && powerById(cfg.power)) me.power = cfg.power;
+  if (cfg.charge) { me.charge = 99; me.cool = 0; me.used = false; }
+  if (cfg.god) for (const s of me.ships) if (!s.sunk) s.hp = s.hp.map((v) => (v > 0 ? Math.max(v, 50) : v));
+  if (m.turn === 0 && !m.over) {
+    if (cfg.shots === 'free') m.shotsLeft = Math.max(m.shotsLeft, 50);
+  }
+}
+
+// ---------------------------------------------------------------- the screens
+export function practiceScreen(api) {
+  const { P, save, show, header, ctl, h, btn, settingRow, titleScreen } = api;
+  const cfg = cleanPractice(P.practice);
+  const keep = () => { P.practice = { ...cfg }; save(); };
+  const body = h('div.settings');
+  const paint = () => {
+    const base = worldById(cfg.world), has = new Set(hazardsIn(base));
+    const show2 = (k) => ({ hz_rocks: has.has('rocks') || has.has('asteroids'), hz_holes: has.has('holes'), hz_fog: has.has('fog'), hz_currents: has.has('currents'), hz_wells: has.has('wells'), hz_wrap: has.has('wrap') }[k] ?? true);
+    body.replaceChildren(...PRACTICE.filter((d) => show2(d.key) && !(d.key === 'tier' && !String(cfg.foe).startsWith('boss')))
+      .map((d) => settingRow(d, cfg[d.key], (v) => { cfg[d.key] = v; keep(); paint(); })));
+  };
+  paint();
+  const el = h('div.screen.settingsS', {}, header('Practice', titleScreen),
+    h('p.warnbox', { text: 'Practice never counts: no campaign progress, no unlocks, no Gauntlet records. Its settings are kept for practice only.' }),
+    h('div.panel', {}, body),
+    h('div.row.sticky', {}, btn('Start practice', () => go(api, cfg), 'gold')),
+    ctl([[['↑', '↓'], 'Choose', '✚'], [['←', '→'], 'Change', '✚'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
+  show('practice', el, { world: worldById(cfg.world) });
+}
+
+function go(api, cfg) {
+  const w = practiceWorld(cfg), base = worldById(w.base);
+  const g = makeGrid(w), rng = makeRng(api.seedNow());
+  const rival = captainsOf(base.id).find((c) => c.id !== cfg.captain) || CAPTAINS.find((c) => c.id !== cfg.captain);
+  const myFleet = [...fleetFor(base.id, cfg.captain, 0), ...extraShips(base, cfg.mine)];
+  const bossId = String(cfg.foe).startsWith('boss:') ? cfg.foe.slice(5) : null;
+  let setup = null, foeFleet = [...fleetFor(base.id, rival.id, 1), ...extraShips(base, cfg.theirs)];
+  if (bossId) {
+    setup = fitBossFleet(bossSetup(bossId, cfg.tier, { scaling: true, phases: true }), (f) => !!autoPlace(g, f, makeRng(1), { tries: 60 }));
+    foeFleet = [...setup.fleet, ...extraShips(base, cfg.theirs)];
+  }
+  const rules = { shots: typeof cfg.shots === 'number' ? Math.min(3, cfg.shots) : 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true };
+  const placeMine = () => api.placeScreen({ world: w, fleet: myFleet, rules, captain: cfg.captain, title: 'Practice: your fleet', onBack: () => practiceScreen(api), onDone: (mine) => {
+    if (cfg.placeFoe) api.placeScreen({ world: w, fleet: foeFleet, rules, captain: bossId ? null : rival.id, title: 'Practice: hide THEIR fleet', onBack: placeMine, onDone: (theirs) => start(mine, theirs) });
+    else start(mine, autoPlace(g, foeFleet, rng, {}) || autoPlace(g, foeFleet.slice(0, 1), rng, {}));
+  } });
+  placeMine();
+
+  function start(mine, theirs) {
+    const foeShips = theirs.length === foeFleet.length ? foeFleet : foeFleet.slice(0, theirs.length);
+    let session = null, undo = [], stepToken = false, revealNext = false;
+    const animWas = api.S.animSpeed;
+    if (cfg.slow) api.S.animSpeed = 0.4;
+    const snap = () => { undo.push(structuredClone(session.match)); if (undo.length > 30) undo.shift(); };
+    const perTurn = () => (cfg.shots === 'free' ? 50 : cfg.shots);
+    const extras = {
+      // X-ray: the enemy ships, faintly (only in practice, read from the match on this device)
+      xray: () => (cfg.xray ? session.match.players[1].ships.filter((s) => !s.sunk).map((s) => ({ id: s.id, cells: s.cells })) : null),
+      think: () => cfg.botSpeed, aim: () => Math.min(700, cfg.botSpeed),
+      hold: () => cfg.step && !stepToken,
+      aiAct: (v, seat, r) => { stepToken = false; if (cfg.pass) return null; return bossId ? aiNext(v, setup.level, r) : aiNext(v, cfg.level, r); },
+      aiPass: () => { const m = session.match; m.turn = 0; m.turnNo++; m.shotsLeft = perTurn(); m.players[1].used = false; applyCheats(m, cfg); session.refresh(); battle().onTurnStart(); },
+      tapFoe: (x, y) => {
+        if (!revealNext) return false;
+        revealNext = false;
+        const m = session.match, me = m.players[0], i = idx(g, x, y);
+        if (!isOpen(g, x, y) || !canFireAt(me.board[i])) { api.toast('Pick a cell you have not fired at.'); return true; }
+        const ship = m.players[1].ships.some((s) => !s.sunk && s.cells.some(([a, b]) => a === x && b === y));
+        me.board[i] = ship ? K.SEEN_SHIP : K.SEEN_EMPTY;
+        session.refresh(); battle().redraw(); api.toast(ship ? 'A ship part is there.' : 'Only water there.');
+        return true;
+      },
+      mount: (el) => el.append(panel()),
+      leave: () => { api.S.animSpeed = animWas; },
+    };
+    const battle = () => session.battleApi;
+    session = api.startLocal({ mode: 'practice', world: w, rules, boss: setup, extras,
+      seats: [{ kind: 'human', captain: cfg.captain, fleet: myFleet, places: mine }, { kind: 'ai', captain: bossId ? null : rival.id, bossId, level: bossId ? setup.level : cfg.level, fleet: foeShips, places: theirs }],
+      onEnd: (won, stats) => { api.S.animSpeed = animWas; api.resultScreen({ won, stats, seats: [cfg.captain, bossId ? `boss-${bossId}` : rival.id], again: () => start(mine, theirs), back: () => practiceScreen(api) }); } });
+    // every action of yours: cheats first, a snapshot for Undo
+    const act0 = session.act;
+    session.act = (a) => {
+      const m = session.match;
+      if (m.turn === 0) { applyCheats(m, cfg); snap(); }
+      const res = act0(a);
+      applyCheats(m, cfg);
+      return res;
+    };
+    const after0 = session.afterPlay;
+    session.afterPlay = () => {
+      const m = session.match;
+      applyCheats(m, cfg);
+      if (m.turn === 0 && !m.over && typeof cfg.shots === 'number' && m.shotsLeft > 0 && !m._topped) { m.shotsLeft = Math.max(m.shotsLeft, cfg.shots); m._topped = true; }
+      if (m.turn === 1) m._topped = false;
+      session.refresh();
+      after0();
+    };
+    applyCheats(session.match, cfg);
+    if (typeof cfg.shots === 'number') { session.match.shotsLeft = cfg.shots; session.match._topped = true; }
+    session.refresh();
+    session.battleApi.redraw();
+
+    function panel() {
+      const box = h('div.cheat.panel.closed');
+      const toggleBtn = btn('Cheats ▾', () => { box.classList.toggle('closed'); toggleBtn.textContent = box.classList.contains('closed') ? 'Cheats ▾' : 'Cheats ▴'; }, 'ghost tiny');
+      const rows = h('div.cbody');
+      const paintRows = () => {
+        rows.replaceChildren(
+          h('p.note2', { text: 'Practice only: nothing here counts for progress or unlocks.' }),
+          ...PRACTICE.filter((d) => ['power', 'charge', 'xray', 'god', 'shots', 'level', 'botSpeed', 'pass', 'step', 'slow'].includes(d.key))
+            .map((d) => api.settingRow(d, cfg[d.key], (v) => { cfg[d.key] = v; api.P.practice = { ...cfg }; api.save(); if (d.key === 'slow') api.S.animSpeed = v ? 0.4 : animWas; applyCheats(session.match, cfg); session.refresh(); session.battleApi?.redraw(); paintRows(); })),
+          h('div.cgrid', {},
+            btn('Pick a power…', () => powerPicker(), ''),
+            btn('Undo last shot', () => { const s = undo.pop(); if (!s) { api.toast('Nothing to undo.'); return; } Object.keys(session.match).forEach((k) => delete session.match[k]); Object.assign(session.match, s); session.refresh(); session.battleApi?.redraw(); api.toast('Undone.'); }, ''),
+            btn('Reveal a cell', () => { revealNext = true; api.toast('Tap a cell in Enemy waters.'); }, ''),
+            btn('Step the bot', () => { stepToken = true; }, ''),
+            bossId ? btn('Boss phase 2', () => { const b = session.match.boss; if (b) { b.phase = 2; session.refresh(); session.battleApi?.redraw(); } }, '') : null,
+            btn('Restart', () => start(mine, theirs), 'gold'),
+          ));
+      };
+      paintRows();
+      box.append(h('div.chead', {}, h('b', { text: 'Practice' }), toggleBtn), rows);
+      return box;
+    }
+    function powerPicker() {
+      const grid = h('div.pgrid2');
+      const m = api.modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: 'Any power' })), h('p.hint', { text: 'Tap a card to sail with that power (practice only).' }), grid, btn('Close', () => m.close(), 'ghost')));
+      for (const p of Object.values(POWERS).filter((q) => !q.boss)) {
+        const c = api.powerCard(p.id, { compact: true });
+        if (cfg.power === p.id) c.classList.add('on');
+        c.tabIndex = 0;
+        c.setAttribute('role', 'button');
+        const pick = () => { cfg.power = p.id; api.P.practice = { ...cfg }; api.save(); applyCheats(session.match, cfg); session.refresh(); session.battleApi?.redraw(); m.close(); api.toast(`${p.name} it is.`); };
+        c.addEventListener('click', pick);
+        c.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
+        grid.append(c);
+      }
+    }
+    void viewFor; void captainById; void bossById; void HAZARDS;
+  }
+}

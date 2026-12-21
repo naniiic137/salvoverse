@@ -36,6 +36,8 @@ export function cleanProgress(raw) {
   if (typeof raw.nick === 'string') p.nick = raw.nick.slice(0, 16);
   if (Array.isArray(raw.seen)) p.seen = [...new Set(raw.seen.filter((s) => typeof s === 'string' && /^[\w:-]{1,40}$/.test(s)))].slice(0, 200);
   p.tutorial = raw.tutorial === true;
+  // practice keeps its own options (practice.js cleans them when it reads them)
+  if (raw.practice && typeof raw.practice === 'object' && !Array.isArray(raw.practice)) p.practice = { ...raw.practice };
   return p;
 }
 

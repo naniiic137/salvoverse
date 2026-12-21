@@ -10,13 +10,17 @@ import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, a
 import { aiNext } from './ai.js';
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
 import { SETTINGS, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
-import { loadProgress, saveProgress, wipeProgress, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared } from './progress.js';
-import { paintBackdrop, paintCaptain, shipIcon } from './sprites.js';
+import { loadProgress, saveProgress, wipeProgress, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
+import { paintCaptain } from './sprites.js';
+import { shipIcon } from './shipart.js';
 import { createBoard } from './board.js';
 import { sfx, setSound, unlock } from './audio.js';
 import { h, btn, toast, modal, topModal, closeTop, moveFocus, focusFirst, createPad } from './ui.js';
 import { createLink, serverFor, cleanCode, isCode } from './net.js';
 import { VERSION } from './version.js';
+import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, tickKit, iconCanvas } from './kit.js';
+import { createScene, titleShip, paintMap, MAP } from './scenes.js';
+import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, paceOf, TEXT_CPS, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
 
 // ---------- state that lasts ----------
 let P = loadProgress();
@@ -28,9 +32,23 @@ function applySettings() {
   const theme = S.theme === 'auto' ? (matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : S.theme;
   document.documentElement.dataset.theme = theme;
   document.documentElement.classList.toggle('big', !!S.bigText);
-  document.documentElement.classList.toggle('still', S.anim === 'off');
+  document.documentElement.classList.toggle('still', S.anim === 'off' || S.motion === 'still');
+  document.documentElement.classList.toggle('scan', S.pixelFilter === 'scanlines');
+  document.documentElement.classList.toggle('noctl', !S.controlHints);
 }
+installSkins();
 applySettings();
+const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+const motion = () => (reduced() ? 'still' : S.motion);
+const pace = () => paceOf(S);
+/** A captain's portrait canvas for the text box. */
+const face = (id) => { const c = id?.startsWith?.('boss-') ? bossSprite(id.slice(5), 2) : capSprite(id, 2); return c; };
+const cps = () => TEXT_CPS[S.textSpeed] ?? 45;
+/** A captain says something in the RPG text box (a promise). */
+function say(capId, lines, name = null) {
+  const c = capId?.startsWith?.('boss-') ? bossById(capId.slice(5)) : captainById(capId);
+  return speak({ portrait: capId ? face(capId) : null, name: name || c?.name || '', lines, cps: cps() });
+}
 const allUnlocked = () => !!S.unlockAll;
 const rng = makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
 const seedNow = () => (Math.floor(rng() * 0x7fffffff) || 1);
@@ -38,11 +56,12 @@ const seedNow = () => (Math.floor(rng() * 0x7fffffff) || 1);
 // ---------- screen plumbing ----------
 const app = document.getElementById('app');
 let cur = { name: '', keys: null, frame: null, leave: null, world: WORLDS[0] };
-function show(name, el, { keys = null, frame = null, leave = null, world = null } = {}) {
+function show(name, el, { keys = null, frame = null, leave = null, world = null, calm = false, sceneExtra = null } = {}) {
   cur.leave?.();
   while (topModal()) topModal().close();
+  if (talkingNow()) stopTalking();
   app.replaceChildren(el);
-  cur = { name, keys, frame, leave, world: world || cur.world };
+  cur = { name, keys, frame, leave, world: world || cur.world, calm, sceneExtra };
   document.body.dataset.screen = name;
   app.scrollTop = 0;
   setTimeout(() => focusFirst(el), 0);
@@ -50,26 +69,33 @@ function show(name, el, { keys = null, frame = null, leave = null, world = null 
 const vibrate = (ms) => { if (S.haptics) try { navigator.vibrate?.(ms); } catch { /* not here */ } };
 const isPhone = () => innerWidth < 760;
 
-// the moving backdrop behind everything
-const bg = document.getElementById('bg'), bgx = bg.getContext('2d');
-let bgLast = 0;
-function sizeBg() { const W = 200, H = Math.max(120, Math.round((W * innerHeight) / Math.max(1, innerWidth))); bg.width = W; bg.height = H; }
-sizeBg();
-addEventListener('resize', () => { sizeBg(); cur.resize?.(); });
+// the layered pixel scene behind everything: lively on the title and the map, calm in battles
+const bg = document.getElementById('bg');
+const scene = createScene(bg);
+const scan = h('div#scan', { 'aria-hidden': 'true' });
+document.body.append(scan);
+let bgLast = -1e9, bgWorld = null;
+addEventListener('resize', () => { scene.resize(); bgWorld = null; cur.resize?.(); });
 
 const pad = createPad((key, o) => handleKey({ key, shiftKey: !!o.shift, preventDefault() {}, fromPad: true }));
+let padWas = false;
 function loop(t) {
-  pad.poll(t);
-  if (t - bgLast > (S.anim === 'off' ? 1e9 : 66) || bgLast === 0) {
-    bgLast = t;
-    const w = cur.world || WORLDS[0];
-    if (S.backdrop) paintBackdrop(bgx, bg.width, bg.height, w, S.anim === 'off' ? 0 : t);
-    else { bgx.fillStyle = w.pal.bg; bgx.fillRect(0, 0, bg.width, bg.height); }
+  const gp = pad.poll(t);
+  if (!!gp !== padWas) { padWas = !!gp; document.querySelectorAll('.ctlbar').forEach((b) => b._repaint?.()); }
+  const mo = motion(), calm = !!cur.calm;
+  // still: paint once per world; calm battles: a few frames a second is plenty; else every frame
+  const every = mo === 'still' ? 1e9 : calm ? 120 : 33;
+  if (t - bgLast > every || bgWorld !== cur.world) {
+    bgLast = t; bgWorld = cur.world;
+    scene.draw(mo === 'still' ? 0 : t, cur.world || WORLDS[0], { motion: mo, calm, extra: cur.sceneExtra || null });
   }
+  tickKit(t, S.anim === 'off');
   try { cur.frame?.(t); } catch (e) { console.error(e); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+/** The controls bar at the bottom of a screen: [[keys], label, padButton]. */
+const ctl = (items, touch = []) => controlsBar(items, { touch });
 
 function handleKey(e) {
   unlock();
@@ -92,24 +118,30 @@ addEventListener('pointerdown', () => unlock(), { once: false, passive: true });
 
 /** A captain sprite canvas that animates while it is on screen. */
 const liveSprites = new Set();
-function sprite(id, look, size = 3, { boss = false } = {}) {
-  const c = h('canvas.sprite', { width: 24 * size, height: 37 * size, 'aria-hidden': 'true' });
-  c._spr = { id, look, boss };
+function sprite(id, look, size = 3, { boss = false, pose = '', flip = false } = {}) {
+  const c = h('canvas.sprite', { width: 24 * size, height: 39 * size, 'aria-hidden': 'true' });
+  c._spr = { id, look, boss, pose, flip, until: 0 };
   liveSprites.add(c);
-  paintCaptain(c, id, look, 0, { boss, still: true });
+  paintCaptain(c, id, look, 0, { boss, still: true, pose, flip });
   return c;
 }
+/** Sets a captain's pose for a while (cheer on a hit, flinch when hit, angry when a ship sinks). */
+function react(c, pose, ms = 1200) { if (!c?._spr) return; c._spr.pose = pose; c._spr.until = ms ? performance.now() + ms : 0; }
 function tickSprites(t) {
+  const still = S.anim === 'off';
   for (const c of liveSprites) {
     if (!c.isConnected) { liveSprites.delete(c); continue; }
-    paintCaptain(c, c._spr.id, c._spr.look, S.anim === 'off' ? 0 : t, { boss: c._spr.boss, still: S.anim === 'off' });
+    const s = c._spr;
+    if (s.until && performance.now() > s.until) { s.pose = s.rest || ''; s.until = 0; }
+    paintCaptain(c, s.id, s.look, still ? 0 : t, { boss: s.boss, still, pose: s.pose, flip: s.flip });
   }
 }
-const capSprite = (id, size) => { const c = captainById(id); return sprite(id, c.look, size); };
-const bossSprite = (id, size) => { const b = bossById(id); return sprite(`boss-${id}`, b.look, size, { boss: true }); };
-function shipPic(id, cell = 8) { const c = h('canvas.shippic', { 'aria-hidden': 'true' }); shipIcon(c, shipById(id), cell); return c; }
-const backBtn = (onClick, label = 'Back') => { const b = btn(label, onClick, 'ghost'); b.dataset.back = '1'; return b; };
-const header = (title, onBack) => h('header.top', {}, backBtn(onBack), h('h2', { text: title }), h('span.spacer'));
+const capSprite = (id, size, o = {}) => { const c = captainById(id); return sprite(id, c.look, size, o); };
+const bossSprite = (id, size, o = {}) => { const b = bossById(id); return sprite(`boss-${id}`, b.look, size, { boss: true, ...o }); };
+function shipPic(id, cell = 8, water = false) { const c = h('canvas.shippic', { 'aria-hidden': 'true' }); shipIcon(c, shipById(id), cell, { water }); return c; }
+const backBtn = (onClick, label = 'Back') => { const b = btn(h('span.lab2', {}, icon('back'), label), onClick, 'ghost'); b.dataset.back = '1'; return b; };
+const header = (title, onBack) => h('header.top', {}, backBtn(onBack), h('h2', {}, h('span.plate', { text: title })), h('span.spacer'));
+const backKeys = [['Esc'], 'Back', 'B'];
 const powerText = (pid) => { const p = powerById(pid); return p ? `${p.name}: ${p.desc}` : 'No power.'; };
 const levelName = (l) => ({ easy: 'Easy', normal: 'Normal', hard: 'Hard', brutal: 'Brutal' })[l] || l;
 const shiftLevel = (l, d) => LEVELS[Math.max(0, Math.min(LEVELS.length - 1, LEVELS.indexOf(l) + d))];
@@ -118,73 +150,176 @@ const hazardsOf = (w) => [w.wrap && 'Edges wrap', w.fog && 'Fog', w.grid.some((r
 // =====================================================================
 // Title
 // =====================================================================
+/** The game's name on a wooden sign, in the bitmap font. */
+function logoSign() {
+  // a hanging wooden sign: planks, brass corners, ropes, and the name in gold letters
+  const s = isPhone() ? 4 : innerWidth > 1500 ? 8 : 6;
+  const word = 'SALVOVERSE', tw = (word.length * 7 - 1) * s, W = tw + 16 * s, H = 7 * s + 14 * s;
+  const c = h('canvas.ptext', { width: W, height: H + 6 * s, 'aria-label': 'Salvoverse', role: 'img' });
+  const x = c.getContext('2d');
+  const R = (a, b, w, hh, col) => { x.fillStyle = col; x.fillRect(a, b, w, hh); };
+  const top = 6 * s;
+  R(4 * s, 0, s, top, '#c8a870'); R(W - 5 * s, 0, s, top, '#c8a870');
+  R(s, top + s, W - 2 * s, H - s, 'rgba(20,10,4,0.35)');
+  R(0, top, W - s, H - s, '#24140c');
+  R(s, top + s, W - 3 * s, H - 3 * s, '#8f5a32');
+  for (let k = 0; k < 3; k++) R(s, top + s + Math.round(((H - 3 * s) * (k + 1)) / 3) - s, W - 3 * s, s, '#6b3f22');
+  R(s, top + s, W - 3 * s, s, '#b07040');
+  for (const [a, b] of [[s, top + s], [W - 5 * s, top + s], [s, top + H - 5 * s], [W - 5 * s, top + H - 5 * s]]) { R(a, b, 3 * s, 3 * s, '#c89a3c'); R(a + s, b + s, s, s, '#fff3c0'); }
+  // letters a little wider apart than the plain font, so each one reads
+  [...word].forEach((ch, i) => {
+    const gx = 8 * s + i * 7 * s, gy = top + 6 * s;
+    pixelLetter(x, ch, gx + s, gy + s, s, '#4a2410');
+    pixelLetter(x, ch, gx, gy, s, '#f2c14e');
+    pixelLetter(x, ch, gx, gy, s, '#fff0a8', 1);
+  });
+  return c;
+}
 function titleScreen() {
-  const parade = h('div.parade');
-  const picks = [...CAPTAINS].sort(() => rng() - 0.5).slice(0, isPhone() ? 5 : 9);
-  for (const c of picks) parade.append(capSprite(c.id, isPhone() ? 2 : 3));
   const done = WORLDS.filter((_, i) => worldCleared(P, i, S.bossFrequency)).length;
-  const el = h('div.screen.title',
-    {},
-    h('div.logo', {}, h('span.l1', { text: 'SALVO' }), h('span.l2', { text: 'VERSE' })),
-    h('p.tag', { text: 'Hide your fleet. Hunt theirs. Fifteen worlds of ships, beasts and aliens.' }),
-    parade,
-    h('nav.menu', {},
-      btn(h('span', {}, h('b', { text: 'Campaign' }), h('small', { text: `${done} / ${WORLDS.length} worlds` })), () => campaignScreen(), 'big gold'),
-      btn(h('span', {}, h('b', { text: 'Quick match' }), h('small', { text: 'You against the computer' })), () => setupScreen('quick'), 'big'),
-      btn(h('span', {}, h('b', { text: 'Gauntlet' }), h('small', { text: P.gauntlet.best ? `Best: ${P.gauntlet.best} bosses` : 'Boss after boss' })), () => gauntletStart(), 'big'),
-      btn(h('span', {}, h('b', { text: 'Same device' }), h('small', { text: 'Two players, one screen' })), () => setupScreen('hotseat'), 'big'),
-      btn(h('span', {}, h('b', { text: 'Online 1v1' }), h('small', { text: 'Room code, no account' })), () => onlineScreen(), 'big'),
-    ),
-    h('nav.small', {}, btn('How to play', () => howtoScreen(() => titleScreen())), btn('Fleet editor', () => fleetEditor(() => titleScreen())), btn('Settings', () => settingsScreen(() => titleScreen()))),
+  const item = (ic, title, sub, fn, cls = '') => btn(h('span.lab2', {}, icon(ic, 'big'), h('span.lab', {}, h('b', { text: title }), h('small', { text: sub }))), fn, cls);
+  const hero = capSprite(P.tutorial ? CAPTAINS[Math.floor(rng() * 4)].id : 'ottoline', isPhone() ? 3 : innerWidth > 1500 ? 9 : 7, { pose: 'wave' });
+  hero._spr.rest = 'wave';
+  const greet = !P.tutorial ? 'New here? Try the tutorial!' : done ? `${done} world${done === 1 ? '' : 's'} cleared. Onward!` : 'Ready to set sail?';
+  const firstGo = () => { if (!P.tutorial && S.tutorial) { tutorialOffer(() => campaignScreen()); return; } campaignScreen(); };
+  const el = h('div.screen.title', {},
+    h('div.logo', {}, logoSign(), h('p.sub', { text: 'Hide your fleet. Hunt theirs.' })),
+    h('div.hero', {}, h('p.bubble', { text: greet }), hero),
+    h('div.mainmenu.panel', {},
+      h('nav.menu', {},
+        item('map', 'Campaign', `${done} / ${WORLDS.length} worlds`, firstGo, 'gold'),
+        item('sword', 'Quick match', 'You against the computer', () => setupScreen('quick')),
+        item('trophy', 'Gauntlet', P.gauntlet.best ? `Best: ${P.gauntlet.best} bosses` : 'Boss after boss', () => gauntletStart()),
+        item('people', 'Same device', 'Two players, one screen', () => setupScreen('hotseat')),
+        item('globe', 'Online 1v1', 'Room code, no account', () => onlineScreen()),
+        item('gear', 'Practice', 'A sandbox: try anything', () => practiceStart()),
+      ),
+      h('nav.small', {},
+        btn(h('span.lab2', {}, icon('book'), 'How to play'), () => howtoScreen(() => titleScreen()), 'ghost'),
+        btn(h('span.lab2', {}, icon('hammer'), 'Fleet'), () => fleetEditor(() => titleScreen()), 'ghost'),
+        btn(h('span.lab2', {}, icon('gear'), 'Settings'), () => settingsScreen(() => titleScreen()), 'ghost'))),
     h('p.ver', { text: `v${VERSION}` }),
+    ctl([[['↑', '↓'], 'Choose', '✚'], [['Enter'], 'Select', 'A']], [['Tap', 'Choose']]),
   );
-  let wi = 0, at = 0;
-  show('title', el, { world: WORLDS[0], frame: (t) => { tickSprites(t); if (t - at > 7000) { at = t; wi = (wi + 1) % WORLDS.length; cur.world = WORLDS[wi]; } } });
+  show('title', el, { world: WORLDS[0], frame: tickSprites, sceneExtra: titleShip });
+}
+/** The first time: offer the guided battle (Settings › Offer the tutorial). */
+function tutorialOffer(then) {
+  const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'First voyage?' })),
+    h('div.row', {}, capSprite('ottoline', 3, { pose: 'wave' }), h('p', { text: 'Ottoline can show you the ropes in a short guided battle (about 3 minutes).' })),
+    btn('Play the tutorial', () => { m.close(); tutorialStart(then); }, 'gold'),
+    btn('Skip, I know how', () => { m.close(); P.tutorial = true; save(); then(); }, 'ghost')), { onClose: null });
 }
 
 // =====================================================================
 // Campaign map and world card
 // =====================================================================
-function campaignScreen() {
-  const list = h('div.worlds');
-  WORLDS.forEach((w, i) => {
-    const open = worldOpen(P, i, S.bossFrequency, allUnlocked());
-    const stage = stageOf(P, i, S.bossFrequency);
-    const boss = hasBoss(i, S.bossFrequency) ? BOSS_BY_WORLD[w.id] : null;
-    const card = h(`button.world${open ? '' : '.locked'}${stage === 'done' ? '.done' : ''}`, { type: 'button', disabled: !open, on: { click: () => worldCard(i) } },
-      h('span.num', { text: String(i + 1) }),
-      h('span.info', {}, h('b', { text: w.name }), h('small', { text: open ? `${w.factions.map((f) => f.name).join(' vs ')} · ${levelName(w.level)}` : `Locked: clear world ${i} first` })),
-      h('span.stages', {}, h(`i.st${P.worlds[w.id]?.duel ? '.ok' : ''}`, { title: 'Duel', text: '⚔' }), boss ? h(`i.st${P.worlds[w.id]?.boss ? '.ok' : ''}`, { title: 'Boss', text: '♛' }) : null),
-    );
-    card.style.setProperty('--wc', w.pal.accent);
-    card.style.setProperty('--wb', w.pal.bg2);
-    list.append(card);
+let mapShipAt = 0; // which world the ship marker last stood at
+function campaignScreen(focusWorld = null) {
+  const freq = S.bossFrequency;
+  const nodes = WORLDS.map((w, i) => {
+    const r = P.worlds[w.id] || {}, boss = hasBoss(i, freq);
+    return { open: worldOpen(P, i, freq, allUnlocked()), boss, bossDone: !!r.boss, stars: (r.duel ? 1 : 0) + (boss && r.boss ? 1 : 0), max: boss ? 2 : 1 };
   });
-  const el = h('div.screen.campaign', {}, header('Campaign', titleScreen),
-    h('p.hint', { text: S.bossFrequency === 'off' ? 'Every world: one duel (boss fights are off in Settings)' : `Boss tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)} · ${{ every: 'every world: a duel, then its boss', every2: 'a duel in every world, a boss in every 2nd', last: 'a duel in every world, one boss at the very end' }[S.bossFrequency]}` }), list);
-  show('campaign', el);
-  const next = WORLDS.findIndex((_, i) => worldOpen(P, i, S.bossFrequency, allUnlocked()) && stageOf(P, i, S.bossFrequency) !== 'done');
-  if (next >= 0) setTimeout(() => list.children[next]?.focus?.(), 30);
+  const next = WORLDS.findIndex((_, i) => nodes[i].open && stageOf(P, i, freq) !== 'done');
+  let sel = focusWorld ?? (next >= 0 ? next : mapShipAt);
+  const wide = !isPhone() || innerWidth > innerHeight;
+  const M = wide ? MAP.wide : MAP.tall;
+  const cv = h('canvas', { width: M.w, height: M.h, 'aria-hidden': 'true' });
+  const ctx = cv.getContext('2d');
+  const frame = h('div.mapframe', {}, cv);
+  const box = h('div.mapbox', {}, frame);
+  const side = h('div.worldside');
+  // the ship sails from where it last stood to the chosen world
+  let from = mapShipAt, sailAt = 0;
+  const btns = WORLDS.map((w, i) => {
+    // first tap picks the world (the ship sails there), a second tap (or Enter) opens it
+    const b = h('button.mapnode', { type: 'button', 'aria-label': `World ${i + 1}: ${w.name}${nodes[i].open ? '' : ' (locked)'}`, on: {
+      pointerdown: () => { b._was = sel === i; },
+      click: (e) => { if ((e.detail === 0 || b._was) && nodes[i].open) worldCard(i); else pick(i); b._was = false; },
+      focus: () => pick(i) } });
+    if (!nodes[i].open) b.setAttribute('aria-disabled', 'true');
+    if (i === sel) b.dataset.first = '';
+    frame.append(b);
+    return b;
+  });
+  function pick(i) {
+    if (i !== sel) { from = sel; sailAt = performance.now(); sel = i; sfx.move(); paintSide(); if (!nodes[i].open) toast(`Locked: clear world ${i} first.`); }
+  }
+  function paintSide() {
+    const w = WORLDS[sel], n = nodes[sel], stage = stageOf(P, sel, freq), boss = n.boss ? BOSS_BY_WORLD[w.id] : null, hz = hazardsIn(w);
+    side.replaceChildren(...[
+      h('div.wname', {}, h('span.num', { text: String(sel + 1) }), h('h2', { text: w.name })),
+      h('p.blurb', { text: w.blurb }),
+      h('div.chips', {}, h('span.chip2', {}, icon('sword'), `${levelName(w.level)}`), h('span.chip2', { text: `${w.grid[0].length}×${w.grid.length}` }), ...(hz.length ? hz.map((k) => h('span.chip2', {}, icon(HAZARDS[k].icon), HAZARDS[k].name)) : [h('span.chip2', { text: 'Open water' })])),
+      LESSONS[w.id] ? h('p.hint', { text: `New here: ${LESSONS[w.id].title}` }) : null,
+      h('div.stages2', {},
+        h(`div.stage${P.worlds[w.id]?.duel ? '.ok' : ''}`, {}, icon(P.worlds[w.id]?.duel ? 'star' : 'staroff'), `Duel against ${w.factions.map((f) => f.name).join(' / ')}`),
+        boss ? h(`div.stage${P.worlds[w.id]?.boss ? '.ok' : ''}`, {}, icon(P.worlds[w.id]?.boss ? 'star' : 'crown'), `Boss: ${boss.name}`) : null),
+      n.open ? btn(h('span.lab2', {}, icon(stage === 'boss' ? 'crown' : 'sword'), stage === 'boss' ? 'Fight the boss' : stage === 'done' ? 'Play again' : 'Set sail'), () => worldCard(sel), 'gold')
+        : h('p.note', {}, icon('lock'), ` Clear world ${sel} to open this one.`),
+      h('p.hint', { text: S.bossFrequency === 'off' ? 'Boss fights are off (Settings).' : `Boss tier ${S.bossStartTier + (S.bossScaling ? P.tier : 0)}` }),
+    ].filter(Boolean));
+    cur.world = w;
+  }
+  function fit() {
+    const r = box.getBoundingClientRect();
+    // whole steps when they fill the space well, else half steps (the map should fill its box)
+    const fitK = Math.min((r.width - 32) / M.w, (r.height - 32) / M.h);
+    const k = Math.max(0.5, fitK >= 2 && Math.floor(fitK) / fitK > 0.85 ? Math.floor(fitK) : Math.floor(fitK * 2) / 2);
+    cv.style.width = `${M.w * k}px`; cv.style.height = `${M.h * k}px`;
+    WORLDS.forEach((_, i) => { const b = btns[i]; b.style.left = `${16 + M.at[i][0] * k}px`; b.style.top = `${16 + M.at[i][1] * k}px`; });
+  }
+  paintSide();
+  const el = h('div.screen.campaign', {}, header('World map', titleScreen), h('div.mapwrap', {}, box, side),
+    ctl([[['Arrows'], 'Choose a world', '✚'], [['Enter'], 'Open it', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap again', 'Open it']]));
+  const still = () => motion() === 'still' || S.anim === 'off';
+  show('campaign', el, { world: WORLDS[sel], keys: (e) => {
+    if (!e.key.startsWith('Arrow') || !document.activeElement?.classList.contains('mapnode')) return false;
+    // arrows walk the route: right/up = next world, left/down = back
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : -1;
+    const j = Math.max(0, Math.min(WORLDS.length - 1, sel + d));
+    btns[j].focus();
+    return true;
+  }, frame: (t) => {
+    const f = Math.min(1, (performance.now() - sailAt) / 700);
+    const a = M.at[from], b = M.at[sel], e = f * f * (3 - 2 * f);
+    const ship = [Math.round(a[0] + (b[0] - a[0]) * e), Math.round(a[1] + (b[1] - a[1]) * e) - 26];
+    if (f >= 1) mapShipAt = sel;
+    paintMap(ctx, WORLDS, nodes, { wide, t, ship, sel, still: still() });
+  } });
+  cur.resize = fit;
+  requestAnimationFrame(fit);
 }
 
 function worldCard(i) {
   const w = WORLDS[i], stage = stageOf(P, i, S.bossFrequency), boss = hasBoss(i, S.bossFrequency) ? BOSS_BY_WORLD[w.id] : null;
   const caps = captainsOf(w.id);
   const capRow = h('div.caprow');
-  for (const c of caps) capRow.append(h('div.capmini', {}, capSprite(c.id, 2), h('small', { text: c.name })));
-  if (boss) capRow.append(h('div.capmini.boss', {}, bossSprite(boss.id, 2), h('small', { text: boss.name })));
+  for (const c of caps) capRow.append(h('div.capmini', {}, capSprite(c.id, 3), h('small', { text: c.name })));
+  if (boss) capRow.append(h('div.capmini.boss', {}, bossSprite(boss.id, 3), h('small', { text: boss.name })));
   const fleets = h('div.fleetrow');
-  for (const f of w.factions) fleets.append(h('div.fac', {}, h('b', { text: f.name }), h('div.pics', {}, ...[...new Set(f.fleet)].map((id) => shipPic(id, 11)))));
+  for (const f of w.factions) fleets.append(h('div.fac', {}, h('b', { text: f.name }), h('div.pics', {}, ...[...new Set(f.fleet)].map((id) => shipPic(id, 14, true)))));
+  const hz = hazardsIn(w);
+  const play = (kind) => { m.close(); const go = () => campaignPlay(i, kind); lessonThen(w, kind, go); };
   const m = modal(h('div.worldcard', {},
-    h('h2', { text: w.name }), h('p', { text: w.blurb }),
-    h('p.haz', { text: `${w.grid[0].length}×${w.grid.length} · ${hazardsOf(w).join(' · ') || 'Open water'} · ${levelName(w.level)}` }),
+    h('h2', {}, h('span.plate', { text: `${i + 1}. ${w.name}` })), h('p', { text: w.blurb }),
+    h('div.chips', {}, h('span.chip2', {}, icon('sword'), levelName(w.level)), h('span.chip2', { text: `${w.grid[0].length}×${w.grid.length}` }), ...hz.map((k) => h('span.chip2', {}, icon(HAZARDS[k].icon), HAZARDS[k].name))),
     capRow, fleets,
     h('div.row', {},
-      btn(stage === 'boss' ? `Fight the boss` : stage === 'done' ? 'Play the duel again' : 'Start the duel', () => { m.close(); campaignPlay(i, stage === 'boss' ? 'boss' : 'duel'); }, 'gold'),
-      stage === 'done' && boss ? btn('Fight the boss again', () => { m.close(); campaignPlay(i, 'boss'); }) : null,
+      btn(stage === 'boss' ? 'Fight the boss' : stage === 'done' ? 'Play the duel again' : 'Start the duel', () => play(stage === 'boss' ? 'boss' : 'duel'), 'gold'),
+      stage === 'done' && boss ? btn('Fight the boss again', () => play('boss')) : null,
       btn('Close', () => m.close(), 'ghost'),
     ),
   ));
+}
+/** The first time in a world (or the first boss): its one new idea, said by a captain of that world. */
+function lessonThen(w, kind, go) {
+  const L = kind === 'boss' ? BOSS_LESSON : LESSONS[w.id];
+  const key = kind === 'boss' ? 'lesson:boss' : `lesson:${w.id}`;
+  if (!S.hints || !L || !firstTime(P, key)) { go(); return; }
+  save();
+  say(captainsOf(w.id)[0].id, [`${L.title}!`, ...L.lines]).then(go);
 }
 
 function captainChoices(worldId, mode) {
@@ -249,15 +384,19 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
     setup.shotsBonus ? `+${setup.shotsBonus} shot${setup.shotsBonus > 1 ? 's' : ''} a turn` : null,
     `Thinks like: ${levelName(setup.level)}`,
   ].filter(Boolean);
+  const icons = ['skull', 'cloak', 'blast', 'wrench', 'decoy', 'turn', 'double', 'eye'];
+  const taunt = h('p.taunt');
   const m = modal(h('div.bossintro', {},
     h('p.tier', { text: `Boss · tier ${setup.tier}` }),
-    bossSprite(bossId, isPhone() ? 4 : 5),
-    h('h2', { text: b.name }), h('p.title2', { text: b.title }),
-    h('p.taunt', { text: `“${b.taunt}”` }),
-    h('div.flag', {}, shipPic(b.flagship, 12)),
-    h('ul.traits', {}, ...traits.map((t) => h('li', { text: t }))),
+    h('div.stagebox', {}, bossSprite(bossId, isPhone() ? 4 : 6, { pose: 'angry' }), h('div.flag', {}, shipPic(b.flagship, isPhone() ? 12 : 16, true))),
+    h('h2', {}, h('span.plate.red', { text: b.name })), h('p.title2', { text: b.title }),
+    taunt,
+    powerCard(setup.power, { compact: true, boss: true }),
+    h('ul.traits', {}, ...traits.map((t, k) => h('li', {}, icon(k === 0 ? 'skull' : k === traits.length - 1 ? 'eye' : icons[Math.min(icons.length - 1, k)]), t))),
     h('div.row', {}, btn('Fight!', () => { m.close(); go(); }, 'gold'), btn('Not yet', () => { m.close(); onEnd(null); }, 'ghost')),
   ), { sticky: true, cls: 'boss' });
+  // the taunt types out like a line of dialogue
+  { const line = `“${b.taunt}”`; let k = 0; const step = () => { if (!taunt.isConnected && k) return; taunt.textContent = line.slice(0, ++k); if (k < line.length) setTimeout(step, cps() ? 1000 / cps() : 0); }; if (!cps()) taunt.textContent = line; else step(); }
   sfx.warn();
   startBoss.go = () => { m.close(); return go(); };
   const frameWas = cur.frame;
@@ -307,7 +446,7 @@ function setupScreen(mode) {
   const preview = h('div.wprev');
   function paintPick() {
     grid.replaceChildren(...WORLDS.map((w) => {
-      const b = h(`button.wchip${w.id === worldId ? '.on' : ''}`, { type: 'button', on: { click: () => { worldId = w.id; cur.world = w; paintPick(); } } }, h('b', { text: w.name }), h('small', { text: hazardsOf(w).slice(0, 2).join(' · ') || 'Open water' }));
+      const b = h(`button.wchip${w.id === worldId ? '.on' : ''}`, { type: 'button', on: { click: () => { worldId = w.id; cur.world = w; paintPick(); } } }, h('span.sw'), h('b', { text: w.name }), h('small', { text: hazardsOf(w).slice(0, 2).join(' · ') || 'Open water' }));
       b.style.setProperty('--wc', w.pal.accent); b.style.setProperty('--wb', w.pal.bg2);
       return b;
     }));
@@ -329,7 +468,8 @@ function setupScreen(mode) {
   const el = h('div.screen.setup', {}, header(MODE_NAMES[mode], titleScreen),
     h('section', {}, h('h3', { text: 'World' }), grid, preview),
     h('section', {}, h('h3', { text: 'Rules' }), rows),
-    h('div.row.sticky', {}, btn('Next: captains', go, 'gold')));
+    h('div.row.sticky', {}, btn(h('span.lab2', {}, icon('people'), 'Next: captains'), go, 'gold')),
+    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Pick / change', 'A'], backKeys], [['Tap', 'Pick a world'], ['Tap a rule', 'Change it']]));
   show(mode, el, { world: worldById(worldId) });
 }
 
@@ -386,24 +526,26 @@ function captainScreen({ world, ids = null, mode, title, onBack, onPick }) {
         pointerdown: () => { b._was = sel === id; },
         click: (e) => { if (e.detail === 0 || b._was) { sfx.click(); onPick(id); } else { sel = id; sfx.move(); paint(); grid.querySelector('.capcard.on')?.focus(); } b._was = false; },
         focus: () => { if (sel !== id) { sel = id; paintDetail(); grid.querySelectorAll('.capcard').forEach((x) => x.classList.toggle('on', x === b)); } } } },
-        capSprite(id, 2), h('b', { text: c.name }), h('small', { text: powerById(c.power).name }));
+        capSprite(id, 3), h('b', { text: c.name }), h('small', {}, icon(MECH_INFO[powerById(c.power).mech].icon), powerById(c.power).name));
       if (world && c.world !== world.id) b.classList.add('guest');
       return b;
     }));
     paintDetail();
   }
   function paintDetail() {
-    const c = captainById(sel), p = powerById(c.power), w = worldById(c.world);
-    detail.replaceChildren(
-      h('div.big', {}, capSprite(sel, isPhone() ? 3 : 5)),
-      h('div.txt', {}, h('h3', { text: c.name }), h('p.title2', { text: `${c.title} · ${w.factions.find((f) => f.id === c.faction)?.name || ''} of ${w.name}` }), h('p.quote', { text: `“${c.line}”` }),
-        h('div.pwbox', {}, h('b', { text: p.name }), h('p', { text: p.desc }), h('small', { text: `Needs ${p.cost} charge · rests ${p.cool} turn${p.cool === 1 ? '' : 's'} after use` })),
-        world && c.world !== world.id ? h('p.note', { text: `A guest here: sails with ${world.factions[0].name}'s fleet.` }) : null,
-        btn('Choose', () => { sfx.click(); onPick(sel); }, 'gold')),
-    );
+    const c = captainById(sel), w = worldById(c.world);
+    detail.replaceChildren(...[
+      h('div.stage3', {}, capSprite(sel, isPhone() ? 4 : 6, { pose: 'wave' }), h('div.txt', {}, h('h3', { text: c.name }), h('p.title2', { text: `${c.title}` }), h('small', { text: `${w.factions.find((f) => f.id === c.faction)?.name || ''} · ${w.name}` }))),
+      isPhone() ? null : h('p.quote', { text: `“${c.line}”` }),
+      powerCard(c.power, { compact: isPhone() }),
+      world && c.world !== world.id ? h('p.note', { text: `A guest here: sails with ${world.factions[0].name}'s fleet.` }) : null,
+      btn(h('span.lab2', {}, icon('check'), `Choose ${c.name.split(' ')[0]}`), () => { sfx.click(); onPick(sel); }, 'gold'),
+    ].filter(Boolean));
+    detail.firstChild.firstChild._spr.until = performance.now() + 1500;
   }
   paint();
-  const el = h('div.screen.captains', {}, header(title, onBack), h('div.capwrap', {}, grid, detail));
+  const el = h('div.screen.captains', {}, header(title, onBack), h('div.capwrap', {}, grid, detail),
+    ctl([[['Arrows'], 'Look at captains', '✚'], [['Enter'], 'Choose', 'A'], backKeys], [['Tap', 'Look'], ['Tap again', 'Choose']]));
   show('captains', el, { world: world || cur.world, frame: tickSprites });
 }
 
@@ -459,25 +601,30 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
     tray.replaceChildren(...fleet.map((id, i) => {
       const s = shipById(id);
       const b = h(`button.tship${i === sel ? '.on' : ''}${places[i] ? '.placed' : ''}`, { type: 'button', on: { click: () => { if (places[i]) places[i] = null; sel = i; r = 0; f = 0; sfx.move(); paintTray(); } } },
-        shipPic(id, isPhone() ? 11 : 14), h('small', { text: `${s.name} · ${s.size}` }));
+        shipPic(id, isPhone() ? 12 : 16, true), h('small', { text: `${s.name} · ${s.size}` }));
       return b;
     }));
     const left = places.filter((p) => !p).length;
-    status.textContent = left ? `${left} to place · tap the grid${sel !== null ? ` for ${shipById(fleet[sel]).name}` : ''}` : 'All placed. Tap a ship to move it.';
+    status.textContent = left ? `${left} to place · tap the grid${sel !== null ? ` for the ${shipById(fleet[sel]).name}` : ''}` : 'All placed! Tap a ship to move it, or press Ready!';
     readyBtn.disabled = left > 0;
+    if (!left && !doneSaid) { doneSaid = true; coach?.('place-done'); }
   }
-  const rotBtn = btn(h('span', {}, 'Rotate', h('span.key', { text: ' (R)' })), () => { r = (r + 1) % 4; sfx.move(); }, '');
-  const flipBtn = btn(h('span', {}, 'Flip', h('span.key', { text: ' (F)' })), () => { f = 1 - f; sfx.move(); }, '');
-  const readyBtn = btn('Ready!', () => { if (places.every(Boolean)) { sfx.click(); onDone(places.map((p) => ({ ...p }))); } }, 'gold');
+  let doneSaid = false;
+  const coach = placeScreen.coach || null;
+  const tool = (ic, label, key, fn, cls = '') => btn(h('span.lab2', {}, icon(ic), label, h('span.key', { text: ` ${key}` })), fn, cls);
+  const rotBtn = tool('rotate', 'Rotate', 'R', () => { r = (r + 1) % 4; sfx.move(); });
+  const flipBtn = tool('flip', 'Flip', 'F', () => { f = 1 - f; sfx.move(); });
+  const readyBtn = btn(h('span.lab2', {}, icon('check'), 'Ready!'), () => { if (places.every(Boolean)) { sfx.click(); onDone(places.map((p) => ({ ...p }))); } }, 'gold');
   const cap = captainById(captain);
   const el = h('div.screen.place', {}, header(title, onBack),
     h('div.placewrap', {},
-      h('div.gridbox', {}, wrap, status),
-      h('div.side', {},
+      h('div.gridbox.panel', {}, h('div.gwhead', {}, h('span.plate', { text: 'Your waters' })), wrap, status),
+      h('div.side.panel', {},
         cap ? h('div.who', {}, capSprite(captain, 2), h('div', {}, h('b', { text: cap.name }), h('small', { text: powerById(cap.power).name }))) : null,
         tray,
-        h('div.row.tools', {}, rotBtn, flipBtn, btn('Auto', auto), btn('Clear', clear, 'ghost')),
-        h('div.row.go', {}, readyBtn))));
+        h('div.tools', {}, rotBtn, flipBtn, tool('auto', 'Auto-place', 'A', auto), tool('clear', 'Clear', '', clear, 'ghost')),
+        h('div.row.go', {}, readyBtn))),
+    ctl([[['Arrows'], 'Move', '✚'], [['Enter'], 'Place', 'A'], [['R'], 'Rotate', 'Y'], [['F'], 'Flip'], [['A'], 'Auto-place'], [['N'], 'Next ship', 'LB/RB'], backKeys], [['Tap ship', 'Pick it'], ['Tap grid', 'Place'], ['Tap placed', 'Lift it']]));
   paintTray();
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   const resize = () => board.fit(world, S.labels);
@@ -509,6 +656,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
   } });
   cur.resize = resize;
   requestAnimationFrame(resize);
+  coach?.('place-start');
 }
 
 // =====================================================================
@@ -518,13 +666,13 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
  * A local match (vs the computer, a boss, or two players on one device).
  * seats: [{ kind: 'human' | 'ai', captain, fleet, places?, level?, bossId? }, ...]
  */
-function startLocal({ mode, world, rules, seats, boss = null, onEnd }) {
+function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = null, extras = null }) {
   const g = makeGrid(world);
   const places = seats.map((s) => s.places || autoPlace(g, s.fleet, makeRng(seedNow()), { touch: rules.touch }));
   const match = createMatch({ world: world.id, fleets: seats.map((s) => s.fleet), captains: seats.map((s) => s.captain), places, rules, seed: seedNow(), boss });
   const aiRng = makeRng(seedNow());
   const session = {
-    mode, world, rules, seats, boss,
+    mode, world, rules, seats, boss, coach, extras, match,
     seat: mode === 'hotseat' ? match.turn : 0, // whose eyes we look through (same device: whoever fires first)
     view: null,
     act(a) {
@@ -539,7 +687,13 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd }) {
     afterPlay() {
       if (match.over) return;
       const next = seats[match.turn];
-      if (next.kind === 'ai') battle.aiTurn(() => { const v = viewFor(match, match.turn); const a = aiNext(v, next.level, aiRng); if (a) session.act(a); });
+      if (next.kind === 'ai') battle.aiTurn((pre) => {
+        const seat = match.turn, v = viewFor(match, seat);
+        const a = extras?.aiAct ? extras.aiAct(v, next, aiRng) : aiNext(v, next.level, aiRng);
+        if (!a) { extras?.aiPass?.(); return; }
+        // the crosshair shows on your grid first, then the shot lands
+        setTimeout(() => { if (!match.over && match.turn === seat && cur.name === 'battle') session.act(a); }, pre(a));
+      });
       else if (mode === 'hotseat' && match.turn !== session.seat) {
         battle.lock(true);
         setTimeout(() => {
@@ -557,6 +711,7 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd }) {
   };
   session.refresh();
   const battle = battleScreen(session);
+  session.battleApi = battle;
   battle.onTurnStart();
   if (seats[match.turn].kind === 'ai') session.afterPlay();
   return session;
@@ -568,220 +723,334 @@ function hideOverlay(title, sub, then) {
 }
 
 const LOGMAX = 60;
+/**
+ * The battle: enemy captain and Enemy waters on the left, your fleet and you on the right.
+ * Every shot gets a beat (aim, splash or blast, a word over the cell, a log line); the
+ * computer's turn is announced and its aim shown on your grid; powers are cards.
+ */
 function battleScreen(session) {
-  const world = session.world, g = makeGrid(world);
-  let tab = 'foe', cursor = [Math.floor(g.w / 2), Math.floor(g.h / 2)], hover = null, armed = null, powerMode = false, rot = 0, locked = false, aiTimer = null;
+  const world = session.world, g = makeGrid(world), x = session.extras || {};
+  let tab = 'foe', cursor = [Math.floor(g.w / 2), Math.floor(g.h / 2)], hover = null, armed = null, powerMode = false, rot = 0, locked = false, aiTimer = null, busyTill = 0;
   const log = [];
   const stats = { shots: [0, 0], hits: [0, 0], powers: [0, 0] };
   const v = () => session.view;
-  const myTurn = () => !locked && v().mine && !session.over();
+  const myTurn = () => !locked && v().mine && !session.over() && performance.now() >= busyTill;
+  const coach = session.coach || null;
+  const P_ = () => pace();
+  const beat = () => P_().beat / S.animSpeed;
+
+  // ----- captains: the enemy on the left, you on the right -----
+  const vv0 = v();
+  const foeBossId = vv0.boss ? vv0.boss.id : null;
+  const sprSize = isPhone() ? 2 : innerWidth > 1500 ? 7 : 6;
+  const meSpr = vv0.me.captain ? capSprite(vv0.me.captain, sprSize) : h('span');
+  const foeSpr = foeBossId ? bossSprite(foeBossId, sprSize) : vv0.foe.captain ? capSprite(vv0.foe.captain, sprSize) : h('span');
+  const meName = h('span.plate.teal'), foeName = h('span.plate.red');
+  const meMeter = meterEl('big'), foeMeter = meterEl('big.foe');
+  const pwBtn = h('button.btn.pwbtn', { type: 'button', on: { click: () => powerTap() } });
+  const foeInfo = h('button.btn.ghost.pwbtn.foeinfo', { type: 'button', on: { click: () => showPower(false) } });
+  const meCap = h('div.bigcap.me', {}, h('div.namep', {}, meName, h('span.side2', { text: session.mode === 'hotseat' ? 'Looking now' : 'You · Your fleet' })), meSpr, h('div.powbox', {}, pwBtn));
+  const foeCap = h('div.bigcap.foe', {}, h('div.namep', {}, foeName, h('span.side2', { text: foeBossId ? 'Boss · Enemy waters' : 'Enemy · Enemy waters' })), foeSpr, h('div.powbox', {}, foeInfo));
 
   // ----- top bar -----
-  const meChip = h('div.chip.me'), foeChip = h('div.chip.foe');
-  const turnBox = h('div.turnbox');
-  const pauseBtn = btn('❚❚', () => pause(), 'ghost icon');
+  const turnBox = h('div.turnline');
+  const pauseBtn = btn(icon('pause'), () => pause(), 'ghost icon');
   pauseBtn.setAttribute('aria-label', 'Pause');
+  const helpBtn = btn(icon('help'), () => legend(), 'ghost icon');
+  helpBtn.setAttribute('aria-label', 'Legend: markers, hazards and powers');
   // ----- grids -----
-  // the enemy grid takes the focus first: arrows aim, Enter fires (the pause button used to get it, so Enter paused)
   const foeCv = h('canvas.grid', { tabindex: '0', 'data-first': '', 'aria-label': 'Enemy waters: arrows aim, Enter fires, P power, Tab switches grid' }), meCv = h('canvas.grid');
   const foeFleet = h('div.fleetlist'), myFleet = h('div.fleetlist');
-  const foeWrap = h('section.gw.foe', {}, h('h3', { text: 'Enemy waters' }), h('div.cv', {}, foeCv), foeFleet);
-  const meWrap = h('section.gw.me', {}, h('h3', { text: 'Your fleet' }), h('div.cv', {}, meCv), myFleet);
+  const foeWrap = h('section.gw.foe', {}, h('div.gwhead', {}, h('span.plate.red', { text: 'Enemy waters' })), h('div.cv', {}, foeCv), foeFleet);
+  const meWrap = h('section.gw.me', {}, h('div.gwhead', {}, h('span.plate.teal', { text: 'Your fleet' })), h('div.cv', {}, meCv), myFleet);
   const tabs = h('div.tabs', {}, btn('Enemy waters', () => setTab('foe'), 'tab'), btn('Your fleet', () => setTab('me'), 'tab'));
-  const foeBoard = createBoard(foeCv, { onCell: (x, y) => tapFoe(x, y), onHover: (c) => { hover = c; if (c) cursor = c; }, onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
-  const meBoard = createBoard(meCv, { onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
+  const foeBoard = createBoard(foeCv, { onCell: (cx, cy) => tapFoe(cx, cy), onHover: (c) => { hover = c; if (c) cursor = c; }, onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
+  const meBoard = createBoard(meCv, { onCell: (cx, cy) => x.tapMine?.(cx, cy), onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
   // ----- controls -----
-  const powerBtn = h('button.btn.power', { type: 'button', on: { click: () => togglePower() } });
-  const rotBtn = btn(h('span', {}, 'Turn', h('span.key', { text: ' (R)' })), () => { rot = 1 - rot; sfx.move(); }, 'ghost');
-  const fireBtn = btn('Fire!', () => fireArmed(), 'gold fire');
+  const rotBtn = btn(h('span.lab2', {}, icon('rotate'), 'Turn', h('span.key', { text: ' R' })), () => { rot = 1 - rot; sfx.move(); }, 'ghost');
+  const fireBtn = btn(h('span.lab2', {}, icon('fire'), 'Fire!'), () => fireArmed(), 'gold fire');
+  const cancelBtn = btn('Cancel', () => { powerMode = false; armed = null; paintHud(); }, 'ghost');
+  const aimText = h('span');
+  const aimBar = h('div.aimbar', { hidden: true }, icon('eye'), aimText);
   const logBox = h('div.log', { 'aria-live': 'polite' });
+  const arena = h(`div.arena${S.battleCaptains ? '' : '.nocaps'}`, {}, foeCap, foeWrap, meWrap, meCap);
   const el = h('div.screen.battle', {},
-    h('header.bar', {}, meChip, turnBox, foeChip, pauseBtn),
-    tabs,
-    h('div.grids', {}, foeWrap, meWrap),
-    h('div.controls', {}, powerBtn, rotBtn, fireBtn),
-    logBox,
+    h('header.bar', {}, pauseBtn, turnBox, helpBtn),
+    tabs, arena, aimBar,
+    h('div.lower', {}, logBox, h('div.controls', {}, cancelBtn, rotBtn, fireBtn)),
+    ctl([[['Arrows'], 'Aim', '✚'], [['Enter'], 'Fire', 'A'], [['P'], 'Power', 'X'], [['R'], 'Turn', 'Y'], [['Tab'], 'Switch grid', 'LB/RB'], [['Esc'], 'Pause', 'Start']], [['Tap', 'Aim'], ['Tap again', 'Fire'], ['Swipe', 'Switch grid']]),
   );
+  x.mount?.(el);
 
   function setTab(t) { if (tab === t) return; tab = t; el.dataset.tab = t; sfx.move(); requestAnimationFrame(fit); }
   el.dataset.tab = tab;
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   function fit() { foeBoard.fit(world, S.labels); meBoard.fit(world, S.labels); }
-
-  function chip(box, seat, isMe) {
-    const vv = v();
-    const side = isMe ? vv.me : vv.foe;
-    const capId = side.captain;
-    const bossId = !isMe && vv.boss ? vv.boss.id : null;
-    const pw = powerById(side.power);
-    const name = bossId ? bossById(bossId).name : captainById(capId)?.name || '—';
-    if (!box._spr || box._spr !== (bossId || capId)) {
-      box.replaceChildren(bossId ? bossSprite(bossId, 2) : capId ? capSprite(capId, 2) : h('span'), h('div.ci', {}, h('b.nm'), h('small.pw'), h('div.meter', {}, h('i'))));
-      box._spr = bossId || capId;
-    }
-    box.querySelector('.nm').textContent = name;
-    box.querySelector('.pw').textContent = bossId ? (isPhone() ? `Phase ${vv.boss.phase} · T${vv.boss.tier}` : `Phase ${vv.boss.phase} · tier ${vv.boss.tier}`) : pw ? pw.name : 'No power';
-    const fill = bossId ? (vv.boss.pending ? 1 : 1 - Math.max(0, vv.boss.next) / Math.max(1, bossSetupEvery())) : pw && vv.rules.powers ? Math.min(1, side.charge / side.need) : 0;
-    box.querySelector('.meter i').style.width = `${Math.round(fill * 100)}%`;
-    box.classList.toggle('ready', !!(isMe && vv.me.canPower));
-    box.classList.toggle('active', vv.turn === (isMe ? vv.seat : 1 - vv.seat) && !vv.over);
-  }
-  const bossSetupEvery = () => session.boss?.every || 5;
+  const perTurn = () => { const r = v().rules.shots; return r === 'fleet' ? Math.max(1, v().me.ships.filter((s) => !s.sunk).length) : r; };
 
   function paintHud() {
     const vv = v();
-    chip(meChip, vv.seat, true); chip(foeChip, 1 - vv.seat, false);
     const mine = vv.mine && !locked;
-    turnBox.replaceChildren(
-      h('b', { text: vv.over ? (vv.winner === vv.seat ? 'Victory!' : 'Defeat') : mine ? 'Your turn' : session.mode === 'hotseat' ? `Player ${vv.turn + 1}` : 'Their turn' }),
-      h('span.shots', {}, ...Array.from({ length: Math.min(8, mine ? vv.shotsLeft : 0) }, () => h('i'))),
-    );
+    const nm = (side, isMe) => (isMe ? captainById(side.captain)?.name : vv.boss ? bossById(vv.boss.id).name : captainById(side.captain)?.name) || 'Captain';
+    meName.textContent = session.mode === 'hotseat' ? `P${session.seat + 1} ${nm(vv.me, true)}` : nm(vv.me, true);
+    foeName.textContent = session.mode === 'hotseat' ? `P${2 - session.seat} ${nm(vv.foe, false)}` : session.names[1 - (session.seat || 0)] || nm(vv.foe, false);
+    // whose turn: the banner line, the lit grid, the dimmed one
+    const foeN = foeName.textContent;
+    const tb = turnBanner({ mine, over: vv.over, won: vv.winner === vv.seat, foeName: foeN, mode: session.mode, turnSeat: vv.turn });
+    turnBox.replaceChildren(h(`span.plate${vv.over ? '' : mine ? '.teal' : '.red'}`, { text: tb.big }), h('span.shots', {}, ...Array.from({ length: Math.min(10, mine ? vv.shotsLeft : 0) }, () => h('i'))));
+    foeWrap.classList.toggle('active', !vv.over && vv.mine); foeWrap.classList.toggle('idle', !vv.over && !vv.mine);
+    meWrap.classList.toggle('active', !vv.over && !vv.mine); meWrap.classList.toggle('idle', !vv.over && vv.mine && !isPhone());
+    // your power: icon, name, state in words, the segmented meter
     const pw = powerById(vv.me.power);
-    powerBtn.replaceChildren(h('b', { text: pw ? pw.name : 'No power' }), h('small', { text: !pw ? '' : !vv.rules.powers ? 'Powers are off' : vv.me.cool ? `Resting ${vv.me.cool}` : vv.me.used ? 'Used this turn' : vv.me.canPower ? (powerMode ? 'Pick a target · Esc to cancel' : 'Ready! (P)') : `${vv.me.charge}/${vv.me.need}` }));
-    powerBtn.disabled = !vv.me.canPower || !mine;
-    powerBtn.classList.toggle('on', powerMode);
-    powerBtn.title = pw ? pw.desc : '';
+    const ci = x.charge ? x.charge(vv) : chargeInfo(vv.me, vv.rules, perTurn());
+    const ready = vv.me.canPower && mine;
+    pwBtn.replaceChildren(
+      h('span.pwline', {}, pw ? icon(MECH_INFO[pw.mech].icon) : null, h('b', { text: pw ? pw.name : 'No power' }), h(`span.st${ready ? '.ready' : ''}`, { text: powerMode ? 'Aiming' : ready ? 'Ready!' : ci.short })),
+      meMeter, h('span.sub', { text: powerMode ? 'Pick a cell in Enemy waters' : ready ? (needsTarget(pw) ? 'Tap to aim it' : 'Tap to use it now') : ci.text }));
+    meMeter._set(ready ? 1 : ci.fill, pw ? Math.min(8, vv.me.need || pw.cost) : 1, ready ? 'ready' : ci.state);
+    pwBtn.className = `btn pwbtn${ready ? ' gold ready' : powerMode ? ' teal' : ''}`;
+    pwBtn.setAttribute('aria-label', pw ? `${pw.name}: ${ci.text}` : 'No power');
+    // theirs
+    const fpw = vv.boss ? powerById(session.boss?.power) : powerById(vv.foe.power);
+    const fci = vv.boss ? { short: vv.boss.pending ? 'Next turn!' : `In ${Math.max(0, vv.boss.next)}`, fill: vv.boss.pending ? 1 : 1 - Math.max(0, vv.boss.next) / Math.max(1, session.boss?.every || 5), state: vv.boss.pending ? 'ready' : 'charging', text: vv.boss.pending ? 'It lands next turn: see the red squares on your grid.' : `Phase ${vv.boss.phase} · tier ${vv.boss.tier}` }
+      : chargeInfo(vv.foe, vv.rules, perTurn());
+    foeInfo.replaceChildren(h('span.pwline', {}, fpw ? icon(MECH_INFO[fpw.mech].icon) : null, h('b', { text: fpw ? fpw.name : 'No power' }), h('span.st', { text: fci.short })), foeMeter, h('span.sub', { text: fci.text }));
+    foeMeter._set(fci.fill, fpw ? Math.min(8, vv.foe.need || fpw.cost || 5) : 1, fci.state);
     rotBtn.hidden = !(powerMode && pw?.rot);
-    fireBtn.hidden = !S.confirm || powerMode;
-    fireBtn.disabled = !mine || !armed;
-    const fl = (box, list) => box.replaceChildren(...list.map((s) => h(`span.fs${s.sunk ? '.sunk' : ''}`, { title: `${s.name}${s.sunk ? ' (sunk)' : ''}` }, shipPic(s.id, isPhone() ? 9 : 10))));
+    cancelBtn.hidden = !powerMode;
+    fireBtn.hidden = !S.confirm && !powerMode;
+    fireBtn.disabled = !myTurn() || !armed;
+    fireBtn.querySelector('.lab2').lastChild.textContent = powerMode ? `Use ${pw?.name || 'power'}` : 'Fire!';
+    aimBar.hidden = !powerMode;
+    if (powerMode) aimText.textContent = `${pw.name}: ${powerSentence(pw)} Pick a cell in Enemy waters${pw.rot ? ' · Turn (R) switches row/column' : ''} · Esc cancels.`;
+    const fl = (box, list) => box.replaceChildren(...list.map((s) => h(`span.fs${s.sunk ? '.sunk' : ''}`, { title: `${s.name}${s.sunk ? ' (sunk)' : ''}` }, shipPic(s.id, isPhone() ? 7 : 9))));
     fl(foeFleet, vv.foe.fleet);
     fl(myFleet, vv.me.ships);
+    if (ready && !paintHud.saidReady) { paintHud.saidReady = true; coachSay('power-ready'); }
+    if (!ready) paintHud.saidReady = false;
   }
 
   function pushLog(text, cls = '') {
     log.unshift({ text, cls });
     if (log.length > LOGMAX) log.pop();
-    // as many whole lines as the box holds (phones give it the rest of the screen)
-    const fits = isPhone() ? Math.max(2, Math.floor((logBox.clientHeight - 14) / 19)) : 4;
+    const fits = isPhone() ? Math.max(2, Math.floor((logBox.clientHeight - 4) / 20)) : 4;
     logBox.replaceChildren(...log.slice(0, fits || 4).map((l) => h(`p${l.cls ? `.${l.cls}` : ''}`, { text: l.text })));
   }
-  const cellName = (x, y) => `${'ABCDEFGHIJKLMNOP'[x]}${y + 1}`;
-  // on one device both players read the same log, so it names them (P1 Ottoline, P2 Hollis) instead of 'You'
+  const cellName = (cx, cy) => `${'ABCDEFGHIJKLMNOP'[cx]}${cy + 1}`;
   const shared = session.mode === 'hotseat';
   const who = (by) => (shared ? `P${by + 1} ${session.names[by].split(' ')[0]}` : by === session.seat ? 'You' : session.names[by]);
+  function coachSay(trigger) {
+    if (!coach) return;
+    const step = coach.on(trigger);
+    if (step) say(TUTORIAL_MATCH.captain, step.lines);
+  }
 
   // ----- doing things -----
-  function aimCells(x, y) {
-    if (!powerMode) return [[x, y]];
+  function aimCells(cx, cy) {
+    if (!powerMode) return [[cx, cy]];
     const pw = powerById(v().me.power);
     const m = { world: world.id };
-    if (pw.mech === 'fire' || pw.mech === 'reveal') return patternAt(m, pw.pattern, x, y, rot);
-    if (pw.mech === 'torpedo' || pw.mech === 'count') { const out = []; const len = rot ? g.h : g.w; for (let t = 0; t < len; t++) { const cx = rot ? x : t, cy = rot ? t : y; if (isOpen(g, cx, cy)) out.push([cx, cy]); } return out; }
-    return [[x, y]];
+    if (pw.mech === 'fire' || pw.mech === 'reveal') return patternAt(m, pw.pattern, cx, cy, rot);
+    if (pw.mech === 'torpedo' || pw.mech === 'count') { const out = []; const len = rot ? g.h : g.w; for (let t = 0; t < len; t++) { const ax = rot ? cx : t, ay = rot ? t : cy; if (isOpen(g, ax, ay)) out.push([ax, ay]); } return out; }
+    return [[cx, cy]];
   }
-  function tapFoe(x, y) {
+  function tapFoe(cx, cy) {
     unlock();
-    if (!myTurn()) { if (!v().over) toast('Wait for your turn.'); return; }
-    cursor = [x, y]; hover = null;
+    if (x.tapFoe?.(cx, cy)) return;
+    if (!myTurn()) { if (!v().over) toast(v().mine ? 'One moment: the last shot is still landing.' : `Wait: it's ${foeName.textContent}'s turn.`); return; }
+    cursor = [cx, cy]; hover = null;
     if (tab !== 'foe') return;
     if (powerMode) {
-      if (S.confirm && (!armed || armed[0] !== x || armed[1] !== y)) { armed = [x, y]; sfx.move(); paintHud(); return; }
-      usePower(x, y); return;
+      if (!armed || armed[0] !== cx || armed[1] !== cy) { armed = [cx, cy]; sfx.move(); paintHud(); return; }
+      usePower(cx, cy); return;
     }
-    if (!canFireAt(v().me.board[idx(g, x, y)]) || !isOpen(g, x, y)) { sfx.bad(); toast(v().me.board[idx(g, x, y)] === K.FADED ? 'You fired there already (the fog hid it).' : 'Already fired there.'); return; }
-    if (S.confirm && (!armed || armed[0] !== x || armed[1] !== y)) { armed = [x, y]; sfx.move(); paintHud(); return; }
-    doFire(x, y);
+    if (!canFireAt(v().me.board[idx(g, cx, cy)]) || !isOpen(g, cx, cy)) { sfx.bad(); toast(v().me.board[idx(g, cx, cy)] === K.FADED ? 'You fired there already (the fog hid it).' : 'Already fired there.'); return; }
+    if (S.confirm && (!armed || armed[0] !== cx || armed[1] !== cy)) { armed = [cx, cy]; sfx.move(); paintHud(); return; }
+    doFire(cx, cy);
   }
   function fireArmed() { if (armed && myTurn()) { if (powerMode) usePower(armed[0], armed[1]); else doFire(armed[0], armed[1]); } }
-  function doFire(x, y) { armed = null; sfx.fire(); send({ t: 'fire', x, y }); }
+  function doFire(cx, cy) { armed = null; sfx.fire(); send({ t: 'fire', x: cx, y: cy }); }
+  function powerTap() {
+    const vv = v();
+    if (!myTurn() || !vv.me.canPower) { showPower(true); return; }
+    togglePower();
+  }
   function togglePower() {
     if (!myTurn() || !v().me.canPower) return;
     const pw = powerById(v().me.power);
-    if (['decoy', 'repair', 'veil', 'mines', 'double', 'random'].includes(pw.mech)) { usePower(0, 0); return; }
+    if (!needsTarget(pw)) { usePower(0, 0); return; }
     powerMode = !powerMode; armed = null; setTab('foe'); sfx.click(); paintHud();
   }
-  function usePower(x, y) { powerMode = false; armed = null; sfx.power(); send({ t: 'power', x, y, r: rot }); }
+  function usePower(cx, cy) { powerMode = false; armed = null; sfx.power(); send({ t: 'power', x: cx, y: cy, r: rot }); }
   function send(a) {
     const res = session.act(a);
     if (res && res.ok === false) { sfx.bad(); toast(res.why === 'tried' ? 'Already fired there.' : res.why); }
     paintHud();
   }
+  /** A power card in a pop-up, with how far it is from ready. */
+  function showPower(mineSide) {
+    const vv = v(), side = mineSide ? vv.me : vv.foe;
+    const pid = !mineSide && vv.boss ? session.boss?.power : side.power;
+    if (!pid) return;
+    const ci = !mineSide && vv.boss ? null : chargeInfo(side, vv.rules, perTurn());
+    const m = modal(h('div.pause', {}, h('h2', {}, h(`span.plate${mineSide ? '.teal' : '.red'}`, { text: mineSide ? 'Your power' : `${foeName.textContent}'s power` })),
+      powerCard(pid, { boss: !mineSide && !!vv.boss }), ci ? h('p', { text: ci.text }) : null, h('p.chargerule', { text: CHARGE_RULE }),
+      btn('Got it', () => m.close(), 'gold')));
+  }
 
-  // ----- events coming back -----
+  // ----- events coming back: one clear beat each -----
   function play(events, by) {
     session.refresh();
+    const now = performance.now();
     let delay = 0;
-    const step = 110 / S.animSpeed;
     let turnChanged = false;
+    const myAction = events.some((e) => e.by === session.seat);
     for (const e of events) {
       const mineSide = e.by === session.seat;
       const boardFor = mineSide ? foeBoard : meBoard;
       const at = delay;
       if (e.k === 'shot') {
         stats.shots[e.by]++;
+        const good = ['hit', 'sunk', 'dent', 'pop'].includes(e.res);
         if (['hit', 'sunk', 'dent'].includes(e.res)) stats.hits[e.by]++;
+        const kind = { sunk: 'sunk', hit: 'hit', dent: 'dent', deflect: 'deflect', pop: 'pop', mine: 'mine' }[e.res] || 'splash';
+        if (e.drift && e.from) boardFor.effect('miss', e.from[0], e.from[1], 500, { at: now + at - beat() * 0.4 });
+        boardFor.effect(kind, e.x, e.y, e.res === 'sunk' ? 1100 : 800, { at: now + at });
+        if (e.res === 'miss') boardFor.effect('miss', e.x, e.y, 700, { at: now + at });
+        const word = { hit: ['HIT!', '#ff6a4a'], sunk: ['SUNK!', '#ffd23f'], miss: ['MISS', '#d8f4ff'], dent: ['DENT', '#ffb84f'], deflect: ['BOUNCE', '#9fd8ff'], pop: ['DECOY!', '#e0e0ff'], mine: ['MINE!', '#ff6a4a'] }[e.res];
+        if (word) boardFor.effect('float', e.x, e.y, P_().float, { at: now + at + 120, text: word[0], col: word[1] });
+        if (e.res === 'sunk') for (const [cx, cy] of e.cells || []) boardFor.effect('sink', cx, cy, 1300, { at: now + at + 60 });
         setTimeout(() => {
-          boardFor.effect(e.res === 'sunk' ? 'sunk' : e.res === 'hit' ? 'hit' : e.res === 'dent' ? 'dent' : e.res === 'deflect' ? 'deflect' : e.res === 'pop' ? 'pop' : e.res === 'mine' ? 'mine' : 'miss', e.x, e.y, e.res === 'sunk' ? 1000 : 700);
-          if (e.res === 'sunk') for (const [cx, cy] of e.cells || []) boardFor.effect('hit', cx, cy, 900);
           (sfx[e.res === 'pop' ? 'hit' : e.res === 'mine' ? 'hit' : e.res] || sfx.miss)();
           if (e.res === 'hit' || e.res === 'sunk') { vibrate(e.res === 'sunk' ? 60 : 25); if (S.padVibe) pad.rumble?.(); }
+          // the captains react: cheer on a hit, flinch when hit, angry when a ship goes down
+          const shooter = mineSide ? meSpr : foeSpr, target = mineSide ? foeSpr : meSpr;
+          if (e.res === 'sunk') { react(shooter, 'cheer', 1500); react(target, 'angry', 1800); }
+          else if (good) { react(shooter, 'cheer', 900); react(target, 'flinch', 700); }
+          if (mineSide && !shared) coachSay(e.res === 'sunk' ? 'my-sunk' : good ? 'my-hit' : 'my-miss');
         }, at);
+        const drift = e.drift && e.from ? ` (drifted from ${cellName(e.from[0], e.from[1])})` : '';
         const txt = {
-          miss: `${who(e.by)} fired at ${cellName(e.x, e.y)}${e.drift ? ' (it drifted)' : ''}: miss.`,
-          hit: `${who(e.by)} hit something at ${cellName(e.x, e.y)}!`,
+          miss: `${who(e.by)} fired at ${cellName(e.x, e.y)}${drift}: miss.`,
+          hit: `${who(e.by)} hit something at ${cellName(e.x, e.y)}${drift}!`,
           dent: `${who(e.by)} dented armour at ${cellName(e.x, e.y)}: hit it again.`,
           sunk: shared ? `${who(e.by)} sank ${who(1 - e.by)}'s ${e.ship}!` : `${who(e.by)} sank ${mineSide ? 'their' : 'your'} ${e.ship}!`,
           deflect: `A shot at ${cellName(e.x, e.y)} bounced off a cloak.`,
           pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)}. It was never real!`,
           mine: `${who(e.by)} hit a mine at ${cellName(e.x, e.y)}! Turn over.`,
         }[e.res];
-        pushLog(txt, e.res === 'sunk' ? 'big' : e.res === 'miss' ? 'dim' : '');
-        if (e.phase === 2) pushLog(`${session.names[1]} enters phase 2!`, 'warn');
-        delay += step;
+        setTimeout(() => { pushLog(txt, e.res === 'sunk' ? 'big' : e.res === 'miss' ? 'dim' : ''); if (e.phase === 2) pushLog(`${session.names[1]} enters phase 2: one more shot a turn!`, 'warn'); }, at + 150);
+        delay += e.arc || events.some((q) => q.k === 'power') ? beat() * 0.45 : beat();
       } else if (e.k === 'power') {
         stats.powers[e.by]++;
         const pw = powerById(e.id);
-        pushLog(`${who(e.by)} used ${pw.name}!`, 'pw');
-        setTimeout(() => { sfx.power(); if (Number.isInteger(e.x) && pw.pattern !== 'single') for (const [cx, cy] of patternAt({ world: world.id }, pw.pattern, e.x, e.y, e.r || 0)) boardFor.effect('fire', cx, cy, 400); }, at);
-        delay += step;
+        const result = powerResult(events, { mine: mineSide && !shared, user: shared ? who(e.by) : session.names[e.by] });
+        setTimeout(() => {
+          sfx.power();
+          if (Number.isInteger(e.x) && pw.pattern !== 'single') for (const [cx, cy] of patternAt({ world: world.id }, pw.pattern, e.x, e.y, e.r || 0)) boardFor.effect('fire', cx, cy, 500);
+          pushLog(`${who(e.by)} used ${pw.name}!`, 'pw');
+        }, at);
+        // after the power's shots have landed, say what it did in plain words
+        setTimeout(() => { if (result) { pushLog(result, 'pw'); toast(result, Math.max(2600, P_().float * 2.6)); } if (mineSide) coachSay('power-used'); }, at + beat() * (1 + events.filter((q) => q.k === 'shot').length * 0.45));
+        if (!mineSide) { react(foeSpr, 'cheer', 900); }
+        delay += beat() * 0.6;
       } else if (e.k === 'reveal') {
-        setTimeout(() => { for (const [cx, cy] of e.cells) boardFor.effect('reveal', cx, cy, 900); }, at);
-        if (mineSide) pushLog(`Scan: ${e.cells.filter((c) => c[2]).length} ship cell(s) seen.`);
-      } else if (e.k === 'count') pushLog(`${who(e.by)} counted ${e.n} unhit ship cell(s) in ${e.axis === 'row' ? `row ${e.i + 1}` : `column ${'ABCDEFGHIJKLMNOP'[e.i]}`}.`);
-      else if (e.k === 'torpedo') { setTimeout(() => { e.path.forEach(([cx, cy], k) => setTimeout(() => boardFor.effect('fire', cx, cy, 300), k * 30)); }, at); if (e.stop) pushLog('The torpedo hit a rock.', 'dim'); }
-      else if (e.k === 'heal' || e.k === 'regen') { const bd = mineSide ? meBoard : foeBoard; setTimeout(() => bd.effect('heal', e.x, e.y, 900), at); pushLog(e.k === 'regen' ? `${session.names[e.by]} regrew a cell of ${e.ship} at ${cellName(e.x, e.y)}!` : `${who(e.by)} patched a hole at ${cellName(e.x, e.y)}.`, 'warn'); }
-      else if (e.k === 'decoy') pushLog(mineSide && !shared ? 'Your decoy hull is out there now.' : `${who(e.by)} launched a decoy somewhere.`);
-      else if (e.k === 'veil') pushLog(mineSide && !shared ? 'Your biggest ship is hidden for 2 enemy turns.' : `${who(e.by)} hid a ship!`);
-      else if (e.k === 'unveil') pushLog(shared ? `${who(e.by)}'s hidden ship is back in sight.` : e.by === session.seat ? 'Your hidden ship is visible again.' : 'Their hidden ship is back in sight.', 'dim');
-      else if (e.k === 'mines') pushLog(mineSide && !shared ? `${e.n} mines hidden in your waters.` : `${who(e.by)} hid ${e.n} mines. Careful!`);
-      else if (e.k === 'shots') pushLog(`${who(e.by)} get${e.by === session.seat && !shared ? '' : 's'} ${e.n} more shots!`);
-      else if (e.k === 'spawn') pushLog(`${session.names[e.by]} hatched a ${e.name}!`, 'warn');
-      else if (e.k === 'moved') pushLog(`${session.names[e.by]} moved its ${e.name}!`, 'warn');
-      else if (e.k === 'warn') { if (S.bossWarn) setTimeout(() => sfx.warn(), at); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn ? ' (marked on your grid)' : ''}!`, 'warn'); }
+        for (const [cx, cy] of e.cells) boardFor.effect('reveal', cx, cy, 1100, { at: now + at });
+      } else if (e.k === 'count') { /* spelled out by powerResult */ }
+      else if (e.k === 'torpedo') { e.path.forEach(([cx, cy], q) => boardFor.effect('fire', cx, cy, 300, { at: now + at + q * 45 })); delay += e.path.length * 45; }
+      else if (e.k === 'heal' || e.k === 'regen') { const bd = mineSide ? meBoard : foeBoard; bd.effect('heal', e.x, e.y, 1000, { at: now + at }); setTimeout(() => pushLog(e.k === 'regen' ? `${session.names[e.by]} regrew a cell of ${e.ship} at ${cellName(e.x, e.y)}!` : `${who(e.by)} patched a hole at ${cellName(e.x, e.y)}.`, 'warn'), at); }
+      else if (e.k === 'unveil') setTimeout(() => pushLog(shared ? `${who(e.by)}'s hidden ship is back in sight.` : e.by === session.seat ? 'Your hidden ship is visible again.' : 'Their hidden ship is back in sight.', 'dim'), at);
+      else if (e.k === 'spawn') setTimeout(() => pushLog(`${session.names[e.by]} hatched a ${e.name}!`, 'warn'), at);
+      else if (e.k === 'moved') setTimeout(() => pushLog(`${session.names[e.by]} moved its ${e.name}!`, 'warn'), at);
+      else if (e.k === 'warn') { setTimeout(() => { if (S.bossWarn) sfx.warn(); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn ? ': the red squares on your grid' : ''}!`, 'warn'); }, at); }
       else if (e.k === 'turn') turnChanged = true;
     }
+    busyTill = now + delay + (myAction ? beat() * 0.3 : 0);
     paintHud();
+    setTimeout(paintHud, delay + 30);
     if (session.over()) {
-      setTimeout(() => { (session.winnerIsMe() ? sfx.win : sfx.lose)(); session.finish(); }, delay + 1200 / S.animSpeed);
       locked = true;
+      setTimeout(() => { const won = session.winnerIsMe(); (won ? sfx.win : sfx.lose)(); react(meSpr, won ? 'cheer' : 'angry', 0); react(foeSpr, won ? 'angry' : 'cheer', 0); showBanner(); if (won) coachSay('win'); }, delay + 200);
+      setTimeout(() => { if (talkingNow()) { const wait = () => (talkingNow() ? setTimeout(wait, 300) : session.finish()); wait(); } else session.finish(); }, delay + 200 + P_().banner * 1.6);
       return;
     }
-    if (turnChanged) setTimeout(() => onTurnStart(), delay);
-    setTimeout(() => session.afterPlay(), delay + 60);
+    if (turnChanged) setTimeout(() => onTurnStart(), delay + beat() * 0.3);
+    setTimeout(() => session.afterPlay(), delay + beat() * 0.3 + 60);
     void by;
+  }
+  /** The big ribbon: whose turn it is now. */
+  let bannerEl = null;
+  function showBanner() {
+    const vv = v(), mine = vv.mine && !locked;
+    const tb = turnBanner({ mine, over: vv.over, won: vv.winner === vv.seat, foeName: foeName.textContent, mode: session.mode, turnSeat: vv.turn, shots: vv.shotsLeft });
+    bannerEl?.remove();
+    const s = Math.max(2, Math.min(isPhone() ? 4 : 6, Math.floor((Math.min(innerWidth, 1100) * 0.8) / (tb.big.length * 6 + 4))));
+    bannerEl = h(`div.banner${!vv.over && !mine && !shared ? '.foe' : ''}`, { 'aria-hidden': 'true' }, h('div.ribbon', {}, textCanvas(tb.big, { s, col: '#fff4dc', shadow: '#24140c', outline: null, pad: 0 })), h('small', { text: tb.small }));
+    el.append(bannerEl);
+    const b = bannerEl;
+    setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 320); }, vv.over ? P_().banner * 2 : P_().banner);
   }
   function onTurnStart() {
     paintHud();
+    showBanner();
+    const vv = v();
+    if (!vv.mine) coachSay('their-turn');
     if (!isPhone() || !S.autoSwitch) return;
-    if (v().mine) setTimeout(() => setTab('foe'), 350 / S.animSpeed);
+    if (vv.mine) setTimeout(() => setTab('foe'), P_().banner * 0.6);
     else setTab('me');
   }
+  /** The computer's turn: it thinks, its crosshair closes in on your grid, then it fires. */
   function aiTurn(fn) {
     clearTimeout(aiTimer);
-    aiTimer = setTimeout(() => { if (!paused && cur.name === 'battle') fn(); else if (cur.name === 'battle') aiTurn(fn); }, Math.max(120, S.aiSpeed + 150));
+    const think = x.think ? x.think() : S.aiSpeed === 0 ? 60 : P_().think * (S.aiSpeed / 500) + 120;
+    aiTimer = setTimeout(() => {
+      if (paused || talkingNow() || x.hold?.() || cur.name !== 'battle') { if (cur.name === 'battle') aiTurn(fn); return; }
+      fn((a) => {
+        // show where it aims before it fires
+        const cells = a.t === 'power' && Number.isInteger(a.x) ? (() => { const pw = powerById(v().foe.power || session.boss?.power); return pw && (pw.mech === 'fire' || pw.mech === 'reveal') ? patternAt({ world: world.id }, pw.pattern, a.x, a.y, a.r || 0) : [[a.x, a.y]]; })() : a.t === 'fire' ? [[a.x, a.y]] : [];
+        const aim = x.aim ? x.aim() : S.aiSpeed === 0 ? 0 : P_().aim;
+        for (const [cx, cy] of cells) meBoard.effect('aim', cx, cy, aim + 150);
+        if (a.t === 'power') { const pw = powerById(v().foe.power); if (pw) toast(`${foeName.textContent} uses ${pw.name}!`, aim + 1400); }
+        return aim;
+      });
+    }, think);
   }
 
-  // ----- pause -----
+  // ----- pause, legend -----
   let paused = false;
   function pause() {
     paused = true;
-    const m = modal(h('div.pause', {}, h('h2', { text: 'Paused' }),
+    const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Paused' })),
       btn('Resume', () => m.close(), 'gold'),
+      btn('Legend and powers', () => { m.close(); paused = true; legend(() => { paused = false; }); }),
       btn('How to play', () => { m.close(); paused = true; howtoModal(() => { paused = false; }); }),
-      btn('Settings', () => { m.close(); paused = true; settingsModal(() => { paused = false; fit(); }); }),
-      btn('Give up', () => { m.close(); clearTimeout(aiTimer); session.quit(); }, 'ghost'),
+      btn('Settings', () => { m.close(); paused = true; settingsModal(() => { paused = false; arena.classList.toggle('nocaps', !S.battleCaptains); fit(); }); }),
+      btn(session.mode === 'practice' ? 'Leave practice' : 'Give up', () => { m.close(); clearTimeout(aiTimer); session.quit(); }, 'ghost'),
     ), { onClose: () => { paused = false; } });
+  }
+  /** What every marker means, this world's hazards, and both powers. */
+  function legend(onClose = null) {
+    const vv = v(), hz = vv.rules.hazards ? hazardsIn(world) : [];
+    const mk = (kind) => { const c = h('canvas', { width: 26, height: 26 }); legendSwatch(c, kind, world); return c; };
+    const m = modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: 'Legend' })),
+      h('h3', { text: 'Markers' }), h('div.legend', {}, ...MARKER_LEGEND.map(([k, name, txt]) => h('div.li', {}, mk(k), h('span', {}, h('b', { text: `${name}: ` }), txt)))),
+      h('h3', { text: hz.length ? `Hazards in ${world.name}` : `${world.name}: no hazards` }),
+      ...hz.map((k) => h('div.hz', {}, icon(HAZARDS[k].icon, 'huge'), h('p', {}, h('b', { text: `${HAZARDS[k].name}: ` }), HAZARDS[k].text))),
+      h('h3', { text: 'Powers' }), vv.me.power ? powerCard(vv.me.power, { compact: true }) : null, (vv.boss ? session.boss?.power : vv.foe.power) ? powerCard(vv.boss ? session.boss.power : vv.foe.power, { compact: true, boss: !!vv.boss }) : null,
+      h('p.chargerule', { text: CHARGE_RULE }),
+      btn('Got it', () => m.close(), 'gold')), { onClose });
+  }
+  /** Hazards explained once, the first time you meet each. */
+  function firstSight() {
+    if (!S.hints || !v().rules.hazards) return;
+    const fresh = hazardsIn(world).filter((k) => firstTime(P, `haz:${k}`));
+    if (!fresh.length) return;
+    save();
+    paused = true;
+    const m = modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: fresh.length > 1 ? 'New hazards!' : 'New hazard!' })),
+      ...fresh.map((k) => h('div.hz', {}, icon(HAZARDS[k].icon, 'huge'), h('p', {}, h('b', { text: `${HAZARDS[k].name}: ` }), HAZARDS[k].text))),
+      h('p.hint', { text: 'The ? button at the top shows this again any time.' }),
+      btn('Got it', () => m.close(), 'gold')), { onClose: () => { paused = false; } });
   }
 
   // ----- keys -----
@@ -790,14 +1059,14 @@ function battleScreen(session) {
     if (k === 'Escape') { if (powerMode) { powerMode = false; armed = null; paintHud(); return true; } pause(); return true; }
     if (k === 'Tab') { setTab(tab === 'foe' ? 'me' : 'foe'); return true; }
     if (k.startsWith('Arrow')) {
-      if (document.activeElement?.closest?.('.controls, header') && !e.fromPad) return false;
+      if (document.activeElement?.closest?.('.controls, header, .powbox') && !e.fromPad) return false;
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
       cursor = [(cursor[0] + d[0] + g.w) % g.w, (cursor[1] + d[1] + g.h) % g.h]; hover = null; armed = null; sfx.move(); return true;
     }
-    if (k === 'Enter' || k === ' ') { if (document.activeElement?.tagName === 'BUTTON' && !e.fromPad) return false; if (S.confirm && armed && armed[0] === cursor[0] && armed[1] === cursor[1]) fireArmed(); else tapFoe(cursor[0], cursor[1]); return true; }
-    if (k === 'p' || k === 'P') { togglePower(); return true; }
+    if (k === 'Enter' || k === ' ') { if (document.activeElement?.tagName === 'BUTTON' && !e.fromPad) return false; if (armed && armed[0] === cursor[0] && armed[1] === cursor[1]) fireArmed(); else tapFoe(cursor[0], cursor[1]); return true; }
+    if (k === 'p' || k === 'P') { powerTap(); return true; }
     if (k === 'r' || k === 'R') { rot = 1 - rot; sfx.move(); return true; }
-    return false;
+    return x.keys?.(e) || false;
   }
 
   function frame(t) {
@@ -812,18 +1081,33 @@ function battleScreen(session) {
       if (!powerMode) aimOk = isOpen(g, at[0], at[1]) && canFireAt(vv.me.board[idx(g, at[0], at[1])]);
     }
     const common = { t, markers: S.markers, anim: S.anim, speed: S.animSpeed };
-    if (showFoe) foeBoard.draw({ ...common, side: 'foe', view: vv, cursor: mine ? (armed || at) : null, aim: mine ? (armed ? aimCells(armed[0], armed[1]) : aim) : null, aimOk, dim: !mine && !vv.over });
+    if (showFoe) foeBoard.draw({ ...common, side: 'foe', view: vv, cursor: mine ? (armed || at) : null, aim: mine ? (armed ? aimCells(armed[0], armed[1]) : aim) : null, aimOk, dim: !vv.mine && !vv.over, xray: x.xray?.() || null });
     if (showMe) meBoard.draw({ ...common, side: 'me', view: vv, warn: S.bossWarn && vv.boss?.pending ? vv.boss.pending.cells : null });
   }
 
-  show('battle', el, { world, frame, keys, leave: () => clearTimeout(aiTimer) });
+  show('battle', el, { world, frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); x.leave?.(); } });
   cur.resize = fit;
   requestAnimationFrame(fit);
   pushLog(`${session.names[0]} against ${session.names[1]} in ${world.name}.`);
   if (session.boss) pushLog(`Sink ${session.names[1]}'s flagship to win. Armoured cells take two hits.`, 'warn');
   paintHud();
-  return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); } };
+  setTimeout(() => { firstSight(); coachSay('battle-start'); }, 300);
+  return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); }, log: pushLog, boards: { foe: foeBoard, me: meBoard } };
 }
+/** A marker drawn on a little water square, for the legend. */
+function legendSwatch(c, kind, world) {
+  const x = c.getContext('2d'), p = world.pal;
+  x.fillStyle = p.grid; x.fillRect(0, 0, 26, 26);
+  const R = (a, b, w, hh, col) => { x.fillStyle = col; x.fillRect(a, b, w, hh); };
+  if (kind === 'miss') R(10, 10, 6, 6, '#d8f4ff');
+  if (kind === 'hit' || kind === 'sunk') { if (kind === 'sunk') R(2, 2, 22, 22, 'rgba(20,10,10,0.45)'); for (let k = 4; k < 21; k += 2) { R(k, k, 3, 3, '#ff4a3a'); R(24 - k, k, 3, 3, '#ff4a3a'); } }
+  if (kind === 'seen') { R(5, 5, 16, 2, '#ffd166'); R(5, 19, 16, 2, '#ffd166'); R(5, 5, 2, 16, '#ffd166'); R(19, 5, 2, 16, '#ffd166'); }
+  if (kind === 'scan') R(11, 11, 4, 4, 'rgba(255,255,255,0.5)');
+  if (kind === 'dent') { R(8, 12, 10, 2, '#ffb84f'); R(12, 8, 2, 10, '#ffb84f'); }
+  if (kind === 'shield') { R(5, 5, 16, 2, '#9fd8ff'); R(5, 5, 2, 12, '#9fd8ff'); R(19, 5, 2, 12, '#9fd8ff'); }
+  if (kind === 'heal') { R(11, 5, 4, 16, '#5ef2a0'); R(5, 11, 16, 4, '#5ef2a0'); }
+}
+
 
 // =====================================================================
 // Results
@@ -832,7 +1116,8 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
   if (won === null) { back(); return; }
   const winner = hotseat ? stats.winner : won ? 0 : 1;
   const title = hotseat ? `Player ${winner + 1} wins!` : won ? 'Victory!' : 'Defeated';
-  const spr = (id) => (id && id.startsWith('boss-') ? bossSprite(id.slice(5), 3) : id ? capSprite(id, 3) : h('span'));
+  const big = isPhone() ? 3 : 5;
+  const spr = (id, s) => { const pose = s === winner ? 'cheer' : 'angry'; const c = id && id.startsWith('boss-') ? bossSprite(id.slice(5), big, { pose }) : id ? capSprite(id, big, { pose }) : h('span'); if (c._spr) c._spr.rest = pose; return c; };
   const acc = (s) => (stats.shots[s] ? Math.round((stats.hits[s] / stats.shots[s]) * 100) : 0);
   const rewards = [];
   if (got?.captains?.length) rewards.push(`New captains for every mode: ${got.captains.map((c) => captainById(c).name).join(', ')}`);
@@ -840,16 +1125,19 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
   if (got?.marker) rewards.push(`New hit marker style: ${got.marker} (Settings › Look)`);
   if (tier && won && S.bossScaling && !gauntlet) rewards.push(`Boss tier is now ${S.bossStartTier + P.tier}`);
   if (gauntlet !== null) rewards.push(won ? `Gauntlet: ${gauntlet} boss${gauntlet === 1 ? '' : 'es'} down (best ${P.gauntlet.best})` : `Run over after ${gauntlet} boss${gauntlet === 1 ? '' : 'es'} (best ${P.gauntlet.best})`);
+  const good = won || hotseat;
   const el = h('div.screen.result', {},
-    h(`h1.${won || hotseat ? 'win' : 'lose'}`, { text: title }),
-    h('div.duo', {}, h(`div.side${winner === 0 ? '.won' : ''}`, {}, spr(seats[0])), h('span.vs', { text: 'vs' }), h(`div.side${winner === 1 ? '.won' : ''}`, {}, spr(seats[1]))),
-    h('table.stats', {}, h('tr', {}, h('th'), h('th', { text: hotseat ? 'P1' : 'You' }), h('th', { text: hotseat ? 'P2' : 'Them' })),
-      h('tr', {}, h('td', { text: 'Shots' }), h('td', { text: stats.shots[0] }), h('td', { text: stats.shots[1] })),
-      h('tr', {}, h('td', { text: 'Hits' }), h('td', { text: stats.hits[0] }), h('td', { text: stats.hits[1] })),
-      h('tr', {}, h('td', { text: 'Aim' }), h('td', { text: `${acc(0)}%` }), h('td', { text: `${acc(1)}%` })),
-      h('tr', {}, h('td', { text: 'Powers' }), h('td', { text: stats.powers[0] }), h('td', { text: stats.powers[1] }))),
-    rewards.length ? h('ul.rewards', {}, ...rewards.map((r) => h('li', { text: r }))) : null,
+    h('div.logo', {}, textCanvas(title, { s: isPhone() ? 5 : 8, col: good ? '#f2c14e' : '#ff7a5e', shadow: good ? '#6a3a12' : '#5a140e', outline: null })),
+    h('div.duo', {}, h(`div.side${winner === 0 ? '.won' : ''}`, {}, spr(seats[0], 0)), h('span.vs', { text: 'VS' }), h(`div.side${winner === 1 ? '.won' : ''}`, {}, spr(seats[1], 1))),
+    h('div.panel', {},
+      h('table.stats', {}, h('tr', {}, h('th'), h('th', { text: hotseat ? 'P1' : 'You' }), h('th', { text: hotseat ? 'P2' : 'Them' })),
+        h('tr', {}, h('td', { text: 'Shots' }), h('td', { text: stats.shots[0] }), h('td', { text: stats.shots[1] })),
+        h('tr', {}, h('td', { text: 'Hits' }), h('td', { text: stats.hits[0] }), h('td', { text: stats.hits[1] })),
+        h('tr', {}, h('td', { text: 'Aim' }), h('td', { text: `${acc(0)}%` }), h('td', { text: `${acc(1)}%` })),
+        h('tr', {}, h('td', { text: 'Powers' }), h('td', { text: stats.powers[0] }), h('td', { text: stats.powers[1] }))),
+      rewards.length ? h('ul.rewards', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null),
     h('div.row', {}, next ? btn(next[0], next[1], 'gold') : null, again ? btn(online ? 'Rematch' : 'Play again', again, next ? '' : 'gold') : null, btn(online ? 'Leave room' : 'Back', back, 'ghost')),
+    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Select', 'A']]),
   );
   show('result', el, { frame: tickSprites });
 }
@@ -858,7 +1146,12 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
 // Settings, how to play, fleet editor
 // =====================================================================
 function settingRow(d, value, set) {
-  const b = h('button.val', { type: 'button', on: { click: (e) => { set(nextChoice(d, value, e.shiftKey ? -1 : 1)); sfx.click(); }, keydown: (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(nextChoice(d, value, e.key === 'ArrowLeft' ? -1 : 1)); e.stopPropagation(); e.preventDefault(); setTimeout(() => document.querySelector(`[data-key="${d.key}"] .val`)?.focus(), 0); } } } }, choiceLabel(d, value));
+  // toggles are pixel switches; choices are steppers (◀ value ▶): tap steps on, Shift / ← steps back
+  const inner = d.type === 'toggle' ? [h('span.sw2', {}, h('i'), h('b', { text: value ? 'ON' : 'OFF' }))] : [h('span.arr', { text: '◀' }), h('span.vt', { text: choiceLabel(d, value) }), h('span.arr', { text: '▶' })];
+  const b = h(`button.val${d.type === 'toggle' ? '.toggle' : ''}`, { type: 'button', 'aria-label': `${d.label}: ${choiceLabel(d, value)}`, on: { click: (e) => {
+    const r = b.getBoundingClientRect(), back = e.shiftKey || (d.type !== 'toggle' && e.clientX && e.clientX < r.left + r.width / 3);
+    set(nextChoice(d, value, back ? -1 : 1)); sfx.click(); setTimeout(() => document.querySelector(`[data-key="${d.key}"] .val`)?.focus(), 0);
+  }, keydown: (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(nextChoice(d, value, e.key === 'ArrowLeft' ? -1 : 1)); e.stopPropagation(); e.preventDefault(); setTimeout(() => document.querySelector(`[data-key="${d.key}"] .val`)?.focus(), 0); } } } }, ...inner);
   if (d.type === 'toggle') b.classList.toggle('on', !!value);
   return h('div.setrow', { 'data-key': d.key }, h('div.lab', {}, h('b', { text: d.label }), h('small', { text: d.desc })), b);
 }
@@ -872,8 +1165,16 @@ function settingsBody(onChange) {
       let group = '';
       for (const d of SETTINGS) {
         if (d.group !== group) { group = d.group; rows.push(h('h4', { text: group })); }
-        const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => P.markers.includes(c) || c === S.markers) } : d;
-        rows.push(settingRow(dd, S[d.key], (v) => { S[d.key] = v; save(); applySettings(); onChange?.(); paint(); }));
+        const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
+        const setIt = (v) => { S[d.key] = v; save(); applySettings(); onChange?.(); paint(); };
+        rows.push(settingRow(dd, S[d.key], d.key !== 'unlockAll' ? setIt : (v) => {
+          if (!v) { setIt(false); toast('Back to your own progress.'); return; }
+          // your real progress is never touched: this switch only opens everything while it is on
+          const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Unlock everything?' })),
+            h('p', { text: 'Every world, captain, boss fight, Gauntlet marker and mode opens in every mode.' }),
+            h('p', { text: 'Your real progress is kept: turn this off to see it again.' }),
+            btn('Unlock everything', () => { m.close(); setIt(true); }, 'gold'), btn('Not now', () => m.close(), 'ghost')));
+        }));
       }
       rows.push(h('h4', { text: 'Saved data' }), h('div.setrow', {}, h('div.lab', {}, h('b', { text: 'Wipe progress' }), h('small', { text: 'Forget campaign progress, unlocks, the Gauntlet best, your fleet and all settings on this device.' })),
         btn('Wipe…', () => { const m = modal(h('div.pause', {}, h('h2', { text: 'Wipe everything?' }), h('p', { text: 'This can\'t be undone.' }), btn('Yes, wipe it', () => { wipeProgress(); P = newProgress(); S = cleanSettings({}); applySettings(); m.close(); toast('Wiped.'); paint(); }, 'gold'), btn('No', () => m.close(), 'ghost'))); }, 'ghost')));
@@ -888,9 +1189,10 @@ function settingsBody(onChange) {
   return body;
 }
 function settingsScreen(back) {
-  show('settings', h('div.screen.settingsS', {}, header('Settings', back), settingsBody()));
+  show('settings', h('div.screen.settingsS', {}, header('Settings', back), h('div.panel', {}, settingsBody()),
+    ctl([[['↑', '↓'], 'Choose', '✚'], [['←', '→'], 'Change', '✚'], [['Enter'], 'Change', 'A'], backKeys], [['Tap', 'Change'], ['Tap ◀', 'Step back']])));
 }
-function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', { text: 'Settings' }), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose }); }
+function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', {}, h('span.plate', { text: 'Settings' })), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose }); }
 
 function howtoBody() {
   const sec = (t, ...p) => h('section', {}, h('h3', { text: t }), ...p.map((x) => (typeof x === 'string' ? h('p', { text: x }) : x)));
@@ -904,7 +1206,17 @@ function howtoBody() {
     sec('Controls', 'Mouse / touch: tap cells and buttons. Phone: swipe on the grid or use the tabs to switch grids. Keyboard: arrows move, Enter/Space fire, P power, R turn, Tab switch grid, Esc pause. Controller: d-pad/stick move, A fire, X power, Y turn, LB/RB switch grid, Start pause, B back.'),
   );
 }
-function howtoScreen(back) { show('howto', h('div.screen.howtoS', {}, header('How to play', back), howtoBody())); }
+function howtoScreen(back) {
+  const seenPowers = [...new Set(CAPTAINS.map((c) => c.power))];
+  const showAll = h('div.pgrid');
+  const more = btn('Show every captain power', () => { showAll.replaceChildren(...seenPowers.map((p) => powerCard(p))); more.remove(); }, 'ghost');
+  show('howto', h('div.screen.howtoS', {}, header('How to play', back),
+    h('section', {}, h('h3', { text: 'Learn by playing' }), h('p', { text: 'A short guided battle with Ottoline: place ships, fire, sink, use a power, win.' }), h('div.row', {}, btn(h('span.lab2', {}, icon('ship'), 'Play the tutorial'), () => tutorialStart(() => howtoScreen(back)), 'gold'))),
+    h('section', {}, h('h3', { text: 'Hazards' }), ...Object.values(HAZARDS).filter((z, i, a) => a.findIndex((q) => q.text === z.text) === i).map((z) => h('div.popexp', {}, h('div.hz', {}, icon(z.icon, 'huge'), h('p', {}, h('b', { text: `${z.name}: ` }), z.text))))),
+    h('section', {}, h('h3', { text: 'Powers' }), h('p', { text: CHARGE_RULE }), powerCard('fishfinder'), powerCard('railtorpedo'), powerCard('inkcloud'), more, showAll),
+    howtoBody(),
+    ctl([[['↑', '↓'], 'Scroll'], backKeys])));
+}
 function howtoModal(onClose) { const m = modal(h('div.setmodal', {}, howtoBody(), btn('Got it', () => m.close(), 'gold')), { onClose }); }
 
 function fleetEditor(back) {
@@ -916,13 +1228,13 @@ function fleetEditor(back) {
     const fits = WORLDS.filter((w) => fleetFits(fleet, openCount(makeGrid(w))));
     sum.replaceChildren(h('b', { text: `${fleet.length} ship${fleet.length === 1 ? '' : 's'} · ${total()} cells` }),
       h('small', { text: fleet.length ? `Fits ${fits.length} of ${WORLDS.length} worlds${fits.length < WORLDS.length ? ` (too big for: ${WORLDS.filter((w) => !fits.includes(w)).map((w) => w.name).join(', ')})` : ''}` : 'Add ships below. Use it with Rules › Fleet: My fleet.' }),
-      h('div.pics', {}, ...fleet.map((id, i) => h('button.fs', { type: 'button', title: `Remove ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } } }, shipPic(id, 12)))));
+      h('div.pics', {}, ...fleet.map((id, i) => h('button.fs', { type: 'button', title: `Remove ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } } }, shipPic(id, 14, true)))));
     let wid = '';
     list.replaceChildren(...FLEET_SHIPS.flatMap((s) => {
       const out = [];
       if (s.world !== wid) { wid = s.world; out.push(h('h4', { text: worldById(wid).name })); }
       const n = fleet.filter((x) => x === s.id).length;
-      out.push(h('div.fitem', {}, shipPic(s.id, 14), h('div.lab', {}, h('b', { text: s.name }), h('small', { text: `${s.size} cell${s.size > 1 ? 's' : ''} · ${s.blurb}` })),
+      out.push(h('div.fitem', {}, shipPic(s.id, isPhone() ? 14 : 20, true), h('div.lab', {}, h('b', { text: s.name }), h('small', { text: `${s.size} cell${s.size > 1 ? 's' : ''} · ${s.blurb}` })),
         btn('−', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); P.fleet = [...fleet]; save(); paint(); } }, 'ghost sq'),
         h('span.n', { text: String(n) }),
         btn('+', () => { if (fleet.length >= 12) { toast('12 ships at most.'); return; } fleet.push(s.id); P.fleet = [...fleet]; save(); paint(); }, 'sq')));
@@ -930,7 +1242,28 @@ function fleetEditor(back) {
     }));
   }
   paint();
-  show('fleet', h('div.screen.fleetS', {}, header('Fleet editor', back), h('p.hint', { text: `${FLEET_SHIPS.length} ships and creatures to pick from (${SHIPS.length - FLEET_SHIPS.length} boss flagships stay with their bosses).` }), sum, list));
+  sum.classList.add('panel');
+  show('fleet', h('div.screen.fleetS', {}, header('Fleet editor', back), sum, h('p.hint', { text: `${FLEET_SHIPS.length} ships and creatures to pick from (${SHIPS.length - FLEET_SHIPS.length} boss flagships stay with their bosses).` }), list,
+    ctl([[['Arrows'], 'Choose', '✚'], [['Enter'], 'Add / remove', 'A'], backKeys], [['+ / −', 'Add or remove'], ['Tap a ship above', 'Take it out']])));
+}
+
+// =====================================================================
+// The guided first battle, and Practice
+// =====================================================================
+function tutorialStart(then) {
+  const T = TUTORIAL_MATCH, w = worldById(T.world), coach = createCoach();
+  const fleet = fleetFor(w.id, T.captain, 0, null);
+  const finish = () => { P.tutorial = true; save(); };
+  placeScreen.coach = (trig) => { const s = coach.on(trig); if (s) say(T.captain, s.lines); };
+  placeScreen({ world: w, fleet, rules: T.rules, captain: T.captain, title: 'Tutorial: hide your fleet', onBack: () => { placeScreen.coach = null; finish(); then(); }, onDone: (places) => {
+    placeScreen.coach = null;
+    startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach,
+      seats: [{ kind: 'human', captain: T.captain, fleet, places }, { kind: 'ai', captain: T.rival, level: T.level, fleet: [...T.rivalFleet] }],
+      onEnd: (won, stats) => { finish(); resultScreen({ won, stats, seats: [T.captain, T.rival], next: ['Continue', then], again: () => tutorialStart(then), back: then }); } });
+  } });
+}
+function practiceStart() {
+  import('./practice.js').then((m) => m.practiceScreen({ P, S, save, show, header, ctl, startLocal, placeScreen, captainScreen, resultScreen, titleScreen, settingRow, powerCard, icon, toast, modal, btn, h, isPhone, capSprite, rng, seedNow })).catch((e) => { console.error(e); toast('Practice could not start.'); });
 }
 
 // =====================================================================
@@ -1038,7 +1371,7 @@ function onlineScreen(prefill = '') {
 // ---------- start ----------
 document.getElementById('boot')?.remove();
 const q = new URLSearchParams(location.search);
-if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, P, S, save })).catch((e) => console.error(e));
+if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save })).catch((e) => console.error(e));
 else if (/^#room=/.test(location.hash)) onlineScreen(cleanCode(location.hash.slice(6)));
 else titleScreen();
 
