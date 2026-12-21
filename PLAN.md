@@ -1,5 +1,14 @@
 # Salvoverse: the plan
 
+> **TO DO NEXT (owner, 22/12/2026, from playing live 0.3.0 on his 1920×922 PC in Opera; "we're going to do them tomorrow"):**
+> 1. **Captain names show "null"**: in the Captains gallery a locked captain shows a silhouette, "???", the lock text and the word **null** under it (should be a clean locked card: no "null", e.g. "Unknown captain" + its world).
+> 2. **Pieces are too small**: "I can't see what's left and what's not": make the remaining-fleet view big and clear (each ship drawn large, sunk vs afloat obvious, hits per ship).
+> 3. **Gameplay feels a bit slow** (check Calm speed default, the shot beat, bot thinking time).
+> 4. **The Settings menu is bad**: redesign it properly.
+> 5. **Practice screen: buttons overlap when you scroll a bit**: the world name banner ("BRINEWAKE SHALLOWS") and the "PRACTICE" title plate stack on top of each other at the top; "Practice never counts…" text floats on the clouds.
+> 6. **Text is too small**: e.g. the ◀ 8×8 ▶ stepper value is tiny; check every small label.
+> 7. **The title screen can scroll** on his 1920×922 window (a scroll bar shows): it must fit exactly with no scroll.
+
 > **Status (21/12/2026): version 0.3.0 (the polish round from playing 0.2.0 live, branch `polish3`) is built and tested on the PC. Not pushed or deployed** (0.2.0 is the live one; see section 8 for a release).
 >
 > **0.3 in short (owner's feedback from playing 0.2.0 on a 1920×1080 PC):**
