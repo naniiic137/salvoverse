@@ -348,8 +348,12 @@ function hotseatFlow(w, rules) {
     placeScreen({ world: w, fleet, rules, captain: cap, title: `Player ${s + 1}: place your fleet`, onBack: () => pick(s), onDone: (places) => {
       seats[s] = { kind: 'human', captain: cap, fleet, places };
       if (s === 0) hideScreen('Pass the device to player 2', 'Player 1, look away!', () => pick(1));
-      else hideScreen('Pass the device to player 1', 'Player 1 fires first. Player 2, look away!', () => startLocal({ mode: 'hotseat', world: w, rules, seats,
-        onEnd: (won, stats) => resultScreen({ won, stats, seats: [seats[0].captain, seats[1].captain], hotseat: true, again: () => hotseatFlow(w, rules), back: () => setupScreen('hotseat') }) }));
+      else {
+        // the coin is flipped here, so the hide screen can say who fires first
+        const first = rules.first === 'random' ? (rng() < 0.5 ? 0 : 1) : rules.first;
+        hideScreen(`Pass the device to player ${first + 1}`, `Player ${first + 1} fires first. Player ${2 - first}, look away!`, () => startLocal({ mode: 'hotseat', world: w, rules: { ...rules, first }, seats,
+          onEnd: (won, stats) => resultScreen({ won, stats, seats: [seats[0].captain, seats[1].captain], hotseat: true, again: () => hotseatFlow(w, rules), back: () => setupScreen('hotseat') }) }));
+      }
     } });
   } });
   pick(0);
@@ -515,7 +519,7 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd }) {
   const aiRng = makeRng(seedNow());
   const session = {
     mode, world, rules, seats, boss,
-    seat: 0, // whose eyes we look through
+    seat: mode === 'hotseat' ? match.turn : 0, // whose eyes we look through (same device: whoever fires first)
     view: null,
     act(a) {
       const by = match.turn;
@@ -541,7 +545,8 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd }) {
     over: () => match.over,
     winnerIsMe: () => match.winner === 0,
     final: () => match,
-    quit: () => { onEnd(false, battle.stats(), true); },
+    // giving up: on one device, whoever is looking gives up and the other player wins
+    quit: () => { onEnd(false, { ...battle.stats(), winner: mode === 'hotseat' ? 1 - session.seat : 1, cap: seats[0].captain }, true); },
     finish: () => onEnd(match.winner === 0 || (mode === 'hotseat' ? match.winner : false), { ...battle.stats(), winner: match.winner, cap: seats[0].captain }),
   };
   session.refresh();
