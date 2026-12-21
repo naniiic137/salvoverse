@@ -244,6 +244,15 @@ const shipAt = (p, x, y) => {
 const decoyAt = (p, x, y) => (p.decoy && !p.decoy.popped ? p.decoy.cells.findIndex(([a, b]) => a === x && b === y) : -1);
 const mineAt = (p, x, y) => p.mines.findIndex(([a, b]) => a === x && b === y);
 
+/** A trap sprang on seat's shot (a mine, or a decoy sunk): the trap's owner now sees one unknown, unhit part of seat's fleet (ev.snag). */
+function snag(m, seat, ev) {
+  const g = gridOf(m), me = m.players[seat], foe = m.players[1 - seat], spots = [];
+  me.ships.forEach((s) => { if (s.sunk) return; s.cells.forEach(([a, b], c) => { const j = idx(g, a, b); if (s.hp[c] > 0 && (foe.board[j] === K.UNKNOWN || foe.board[j] === K.SEEN_EMPTY)) spots.push([a, b]); }); });
+  if (!spots.length) return;
+  const [a, b] = spots[Math.floor(rnd(m) * spots.length)];
+  foe.board[idx(g, a, b)] = K.SEEN_SHIP; ev.snag = [a, b];
+}
+
 /** Hits one cell of seat's enemy. warp: goes through cloaks and armour. → an event. */
 function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   const g = gridOf(m), me = m.players[seat], foe = m.players[1 - seat], i = idx(g, x, y);
@@ -270,10 +279,13 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   }
   const d = decoyAt(foe, x, y);
   if (d >= 0 && foe.decoy.hp[d] > 0) {
-    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit';
+    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit'; 
     if (foe.decoy.hp.every((h) => h <= 0)) {
       foe.decoy.popped = true; ev.res = 'pop'; ev.cells = foe.decoy.cells.map((c) => [...c]);
       for (const [a, b] of foe.decoy.cells) { me.board[idx(g, a, b)] = K.DECOY; foe.incoming[idx(g, a, b)] = K.DECOY; }
+      // sinking a fake springs it: the shooter's turn ends and their next one is lost
+      me.skip = 1; m.shotsLeft = 0; ev.skip = true;
+      snag(m, seat, ev);
     }
     return ev;
   }
@@ -281,6 +293,8 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   if (mi >= 0) {
     foe.mines.splice(mi, 1); me.board[i] = K.MISS; foe.incoming[i] = K.MISS; ev.res = 'mine';
     m.shotsLeft = 0;
+    // the mine also gives the shooter away (so it hurts at one shot a turn too, where ending the turn alone costs nothing)
+    snag(m, seat, ev);
     return ev;
   }
   if (me.board[i] !== K.SUNK && me.board[i] !== K.DECOY && me.board[i] !== K.HIT) { me.board[i] = K.MISS; me.missAt[i] = me.turns; }
@@ -337,6 +351,7 @@ export function canPower(m, seat) {
   const p = m.players[seat], pw = powerById(p.power);
   if (!pw || !m.rules.powers || m.over || m.turn !== seat || m.shotsLeft <= 0 || p.used || p.cool > 0 || p.charge < powerNeed(m.rules, pw)) return false;
   if (pw.mech === 'decoy' && p.decoy && !p.decoy.popped) return false;
+  if (pw.mech === 'mines' && p.mines.length >= pw.n) return false;
   if (pw.mech === 'repair' && !p.ships.some((s) => !s.sunk && s.hp.some((h, c) => h < s.max[c]))) return false;
   return true;
 }
@@ -474,9 +489,11 @@ function runPower(m, seat, pw, q, r, events) {
       break;
     }
     case 'repair': {
-      let best = null, most = 0;
-      me.ships.forEach((s) => { if (s.sunk) return; const d = s.max.reduce((a, v, c) => a + v - Math.max(0, s.hp[c]), 0); if (d > most) { most = d; best = s; } });
-      if (best) {
+      // one hole, plus one for every two more shots the enemy gets a turn (so it keeps up at several shots a turn)
+      for (let t = 0; t < Math.max(1, Math.ceil(shotsFor(m, 1 - seat) / 2)); t++) {
+        let best = null, most = 0;
+        me.ships.forEach((s) => { if (s.sunk) return; const d = s.max.reduce((a, v, c) => a + v - Math.max(0, s.hp[c]), 0); if (d > most) { most = d; best = s; } });
+        if (!best) break;
         const c = best.order.length ? best.order.pop() : best.hp.findIndex((h, j) => h < best.max[j]);
         best.hp[c] = best.max[c];
         const [x, y] = best.cells[c], i = idx(g, x, y);
@@ -497,7 +514,8 @@ function runPower(m, seat, pw, q, r, events) {
     }
     case 'mines': {
       const placed = [];
-      for (let t = 0; t < pw.n; t++) {
+      // tops the field up to n mines (they do not pile up turn after turn)
+      for (let t = me.mines.length; t < pw.n; t++) {
         const spot = freeSpots(m, seat, null);
         if (spot) { me.mines.push(spot[0]); placed.push(spot[0]); }
       }
@@ -534,6 +552,8 @@ function endTurn(m, events) {
   if (m.boss && m.boss.seat === m.turn) bossUpkeep(m, events);
   if (m.over) m.shotsLeft = 0;
   else m.shotsLeft = shotsFor(m, m.turn);
+  // a sprung decoy costs the shooter their next turn: it passes at once
+  if (!m.over && next.skip) { next.skip = 0; events.push({ k: 'skip', by: m.turn }); endTurn(m, events); }
 }
 
 // ---------- bosses ----------

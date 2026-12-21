@@ -1083,9 +1083,12 @@ function battleScreen(session) {
           dent: `${who(e.by)} dented armour at ${cellName(e.x, e.y)}: hit it again.`,
           sunk: shared ? `${who(e.by)} sank ${who(1 - e.by)}'s ${e.ship}!` : `${who(e.by)} sank ${mineSide ? 'their' : 'your'} ${e.ship}!`,
           deflect: `A shot at ${cellName(e.x, e.y)} bounced off a cloak.`,
-          pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)}. It was never real!`,
+          pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)}. It was never real! ${shared ? `${who(e.by)} loses the next turn` : mineSide ? 'You lose your next turn' : 'They lose their next turn'}.`,
           mine: `${who(e.by)} hit a mine at ${cellName(e.x, e.y)}! Turn over.`,
         }[e.res];
+        // a sprung trap (mine or decoy) gives the shooter away: one of their ship parts shows to the other side
+        const snagTxt = e.snag ? (shared ? `${who(1 - e.by)} spotted a ship part of ${who(e.by)}'s.` : mineSide ? `They spotted one of your ship parts at ${cellName(e.snag[0], e.snag[1])}.` : `You spotted one of their ship parts at ${cellName(e.snag[0], e.snag[1])}: fire there!`) : '';
+        if (snagTxt) setTimeout(() => pushLog(snagTxt, 'warn'), at + 200);
         setTimeout(() => { pushLog(txt, e.res === 'sunk' ? 'big' : e.res === 'miss' ? 'dim' : ''); if (e.phase === 2) pushLog(`${session.names[1]} enters phase 2: one more shot a turn!`, 'warn'); }, at + 150);
         delay += e.arc || events.some((q) => q.k === 'power') ? beat() * 0.45 : beat();
       } else if (e.k === 'power') {
@@ -1110,6 +1113,7 @@ function battleScreen(session) {
       else if (e.k === 'spawn') setTimeout(() => pushLog(`${session.names[e.by]} hatched a ${e.name}!`, 'warn'), at);
       else if (e.k === 'moved') setTimeout(() => pushLog(`${session.names[e.by]} moved its ${e.name}!`, 'warn'), at);
       else if (e.k === 'warn') { setTimeout(() => { if (S.bossWarn) sfx.warn(); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn ? ': the red squares on your grid' : ''}!`, 'warn'); }, at); }
+      else if (e.k === 'skip') setTimeout(() => pushLog(shared ? `${who(e.by)} loses this turn (the decoy).` : e.by === session.seat ? 'You lose this turn (the decoy).' : `${session.names[e.by]} loses this turn (the decoy).`, 'warn'), at);
       else if (e.k === 'turn') turnChanged = true;
     }
     busyTill = now + delay + (myAction ? beat() * 0.3 : 0);

@@ -246,6 +246,12 @@ test('decoy: soaks shots, pops, and is never needed to win', () => {
   assert.equal(r.events[0].res, 'pop');
   assert.equal(m.players[0].board[d.cells[0][1] * 8 + d.cells[0][0]], K.DECOY);
   assert.ok(!m.over);
+  // the fake springs: the shooter's turn ends, the owner sees one of their ship parts, and their next turn is lost
+  assert.ok(r.events[0].skip && r.events[0].snag);
+  assert.equal(m.turn, 1);
+  const t = actFire(m, 1, 5, 5);
+  assert.ok(t.events.some((e) => e.k === 'skip' && e.by === 0), 'seat 0 loses a turn');
+  assert.equal(m.turn, 1, 'seat 1 goes again');
 });
 
 test('repair: mends the newest hit, the enemy sees it healed and may fire again', () => {
@@ -293,6 +299,27 @@ test('mines: a shot on one ends the shooter\'s turn', () => {
   assert.equal(r.events[0].res, 'mine');
   assert.equal(m.turn, 1, 'turn over at once');
   assert.equal(m.players[1].mines.length, 2);
+  // and it gives the shooter away: the mine's owner now sees one of the shooter's ship parts
+  const [sx, sy] = r.events[0].snag;
+  assert.ok(CELLS.some(([a, b]) => a === sx && b === sy), 'a real ship part');
+  assert.equal(m.players[1].board[sy * 8 + sx], K.SEEN_SHIP);
+  // re-using it tops the field back up to 3, never more
+  m.players[1].charge = 99; m.players[1].cool = 0; m.players[1].used = false;
+  assert.ok(R.act(m, 1, { t: 'power', x: 0, y: 0, r: 0 }).ok);
+  assert.equal(m.players[1].mines.length, 3);
+  assert.ok(!R.canPower({ ...m, turn: 1 }, 1), 'nothing to add while 3 are out');
+});
+
+test('mines matter at one shot a turn: the snag shows a ship part even when the turn would end anyway', () => {
+  const m = charged([null, 'lobsterpots']);
+  actFire(m, 0, 7, 7);
+  R.act(m, 1, { t: 'power', x: 0, y: 0, r: 0 });
+  actFire(m, 1, 6, 6);
+  const [mx, my] = m.players[1].mines[0];
+  const r = actFire(m, 0, mx, my);
+  assert.equal(r.events[0].res, 'mine');
+  assert.ok(r.events[0].snag);
+  assert.equal(R.viewFor(m, 1).me.board.filter((k) => k === K.SEEN_SHIP).length, 1);
 });
 
 test('what you see: never the enemy ships, mines, decoy or cloak; private events stay private', () => {

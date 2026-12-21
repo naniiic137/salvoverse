@@ -41,10 +41,10 @@ export function powerSentence(pw) {
     case 'warp': return 'One shot that passes through cloaks and breaks armour in one go.';
     case 'random': return `Fires ${pw.n} shots at random cells you have not tried or scanned yet.`;
     case 'double': return `Gives you ${pw.n} extra shots this turn.`;
-    case 'decoy': return 'Puts a fake 2-cell ship somewhere in your waters to waste enemy shots (one at a time; scans see it as real).';
-    case 'repair': return 'Mends the newest hole in your most damaged ship.';
+    case 'decoy': return 'A fake 2-cell ship in your waters soaks up shots (scans see it as real). Whoever sinks it loses a turn and shows you a ship part.';
+    case 'repair': return 'Mends the newest hole in your most damaged ship (one more for every 2 extra shots the enemy fires a turn).';
     case 'veil': return 'Hides your biggest ship for 2 enemy turns: shots bounce off it and scans miss it. Only a warp shot gets through.';
-    case 'mines': return `Hides ${pw.n} mines at random spots in your waters: an enemy shot on one ends their turn.`;
+    case 'mines': return `Hides up to ${pw.n} mines in your waters. An enemy shot on one ends their turn and shows you one of their ship parts.`;
     default: return pw.desc || 'A special move.';
   }
 }
@@ -54,9 +54,10 @@ export function powerHow(pw, { need = null } = {}) {
   // a boss aims its own big power: there is nothing to tap
   if (pw.boss) return 'The boss aims it itself. Red squares on your grid show where it lands, a turn ahead.';
   const parts = [needsTarget(pw) ? 'Tap it, then pick a cell in enemy waters (the lit cells show what it covers).' : 'Works the moment you tap it.'];
+  parts.push('It costs no shot: you still fire this turn.');
   if (pw.rot) parts.push('Turn switches row and column (R key, Y on a controller).');
   // need: the real charge this match needs (Charge speed changes it); cool 1 = charging again from the next turn
-  parts.push(`Needs ${need || pw.cost} charge. ${pw.cool > 1 ? 'No charging until after your next turn.' : 'Charging starts again next turn.'}`);
+  parts.push(`Needs ${need || pw.cost} charge. ${pw.cool > 1 ? `No charging for your next ${pw.cool - 1 === 1 ? 'turn' : `${pw.cool - 1} turns`}.` : 'Charging starts again next turn.'}`);
   return parts.join(' ');
 }
 export const CHARGE_RULE = "Charge: +1 for each normal shot you fire, +1 more if it hits, +1 each time one of your ships is hit. Power shots don't charge it, and nothing charges while it rests. Using a power doesn't use up your shot.";
@@ -185,7 +186,7 @@ export function powerResult(events, { mine = true, user = 'You' } = {}) {
     case 'decoy': return mine ? `${name}: a fake ship now floats in your waters.` : `${user} launched a fake ship somewhere. Some hits may not be real.`;
     case 'repair': return mine ? `${name}: a hole in your fleet is mended.` : `${user} mended a hole: that cell can be hit again.`;
     case 'veil': return mine ? `${name}: your biggest ship is hidden for 2 enemy turns.` : `${user} hid a ship: shots on it bounce off for 2 turns.`;
-    case 'mines': return mine ? `${name}: ${pw.n} mines are hidden in your waters.` : `${user} hid mines in their waters: hitting one ends your turn.`;
+    case 'mines': return mine ? `${name}: ${pw.n} mines are hidden in your waters.` : `${user} hid mines in their waters: hitting one ends your turn and gives away one of your ship parts.`;
     default: return `${who} ${name} was used.`;
   }
 }
