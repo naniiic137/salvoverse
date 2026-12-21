@@ -95,6 +95,26 @@ export function createLimiter({ rate = 12, burst = 30, strikes = 60 } = {}) {
   };
 }
 
+/**
+ * How often one address may open rooms or try codes: `per` tries a minute. Codes are 5 of 31 characters
+ * (28 million), so guessing one is slow already; this makes it hopeless. Kept in the Worker's memory
+ * only (nothing stored), forgotten after a minute, and capped so it can never grow big.
+ */
+export function createGate({ per = 20, windowMs = 60_000, maxKeys = 5000 } = {}) {
+  const seen = new Map();
+  return {
+    allow(key, now) {
+      if (!key) return true;
+      let e = seen.get(key);
+      if (!e || now - e.at >= windowMs) { e = { at: now, n: 0 }; seen.delete(key); }
+      e.n++;
+      seen.set(key, e);
+      if (seen.size > maxKeys) for (const [k, v] of seen) { if (now - v.at >= windowMs || seen.size > maxKeys) seen.delete(k); if (seen.size <= maxKeys) break; }
+      return e.n <= per;
+    },
+  };
+}
+
 export function newRoom(code, now) {
   return { code, made: now, phase: 'lobby', host: 0, seats: [null, null], world: DEFAULT_WORLD, rules: cleanRules({}), fleet: null, match: null, wins: [0, 0], emptySince: now };
 }

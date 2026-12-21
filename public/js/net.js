@@ -54,7 +54,13 @@ export function createLink({ base, on, WS = globalThis.WebSocket, now = () => Da
       }
       on.msg?.(m);
     };
-    w.onclose = () => { if (ws === w) dropped(); };
+    // 4001: this seat was taken over by another tab (coming back would only steal it back, again and again);
+    // 4002: no longer in the room; 1008: too many messages. None of these is worth reconnecting for.
+    w.onclose = (e) => {
+      if (ws !== w) return;
+      const why = { 4001: 'replaced', 4002: 'notin', 1008: 'flood' }[e?.code];
+      if (why) quit(why); else dropped();
+    };
     w.onerror = () => { /* onclose follows */ };
     if (!tick) tick = timers.setInterval(() => {
       if (!ws || done) return;

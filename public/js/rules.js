@@ -252,9 +252,10 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
     foe.charge = Math.min(powerNeed(m.rules, powerById(foe.power)), foe.charge + (foe.cool ? 0 : 1));
     if (at.s.hp[at.c] > 0) { ev.res = 'dent'; me.board[i] = K.DENT; foe.incoming[i] = K.DENT; return ev; }
     at.s.order.push(at.c);
-    me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit'; ev.ship = at.s.name;
+    // a hit doesn't say which ship it was (that would give away its shape, and tell a decoy apart): only sinking names it
+    me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit';
     if (at.s.hp.every((h) => h <= 0)) {
-      at.s.sunk = true; ev.res = 'sunk'; ev.cells = at.s.cells.map((c) => [...c]);
+      at.s.sunk = true; ev.res = 'sunk'; ev.ship = at.s.name; ev.cells = at.s.cells.map((c) => [...c]);
       for (const [a, b] of at.s.cells) { me.board[idx(g, a, b)] = K.SUNK; foe.incoming[idx(g, a, b)] = K.SUNK; }
       if (foe.cloak && foe.cloak.ship === at.k) foe.cloak = null;
     }
@@ -264,7 +265,7 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
   }
   const d = decoyAt(foe, x, y);
   if (d >= 0 && foe.decoy.hp[d] > 0) {
-    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit'; ev.ship = '?';
+    foe.decoy.hp[d] = 0; me.board[i] = K.HIT; foe.incoming[i] = K.HIT; ev.res = 'hit';
     if (foe.decoy.hp.every((h) => h <= 0)) {
       foe.decoy.popped = true; ev.res = 'pop'; ev.cells = foe.decoy.cells.map((c) => [...c]);
       for (const [a, b] of foe.decoy.cells) { me.board[idx(g, a, b)] = K.DECOY; foe.incoming[idx(g, a, b)] = K.DECOY; }
@@ -425,7 +426,8 @@ function runPower(m, seat, pw, q, r, events) {
       const len = r ? g.h : g.w;
       for (let t = 0; t < len; t++) {
         const x = r ? q[0] : t, y = r ? t : q[1];
-        if (liveShipCell(x, y) && !cloaked(x, y)) n++;
+        // a decoy fools a count the same way it fools a scan
+        if ((liveShipCell(x, y) && !cloaked(x, y)) || (decoyAt(foe, x, y) >= 0 && foe.decoy.hp[decoyAt(foe, x, y)] > 0)) n++;
       }
       const note = { axis: r ? 'col' : 'row', i: r ? q[0] : q[1], n, turn: me.turns };
       me.notes = me.notes.filter((o) => !(o.axis === note.axis && o.i === note.i)).concat(note);

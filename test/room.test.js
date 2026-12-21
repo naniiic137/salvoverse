@@ -174,3 +174,33 @@ test('the browser link reconnects to the same seat after a drop (fake socket and
   made[1].onmessage({ data: JSON.stringify({ t: 'room', token: 'a'.repeat(24), code: 'ABCDE' }) });
   assert.ok(got.includes('open'));
 });
+
+test('a hit never names the ship (only sinking does), so a decoy or a shape is not given away', () => {
+  const { room } = battleRoom();
+  const out = R.message(room, 0, { t: 'fire', x: 0, y: 0 }, 0, seed).out;
+  const shot = msgsTo(out, 1, 'state')[0].events.find((e) => e.k === 'shot');
+  assert.equal(shot.res, 'hit');
+  assert.equal('ship' in shot, false);
+});
+
+test('opening rooms and trying codes is limited per address, in memory, for a minute', () => {
+  const gate = R.createGate({ per: 3, windowMs: 1000, maxKeys: 2 });
+  assert.ok(gate.allow('a', 0) && gate.allow('a', 1) && gate.allow('a', 2));
+  assert.equal(gate.allow('a', 3), false);
+  assert.ok(gate.allow('b', 3), 'another address is not slowed');
+  assert.ok(gate.allow('a', 1500), 'a minute later it is fine again');
+  gate.allow('c', 1600); gate.allow('d', 1700);
+  assert.ok(gate.allow('', 0), 'no address: not counted');
+});
+
+test('the link gives up (no endless reconnect) when another tab takes the seat', () => {
+  const timers = { setInterval: () => 1, clearInterval() {}, setTimeout: () => 2, clearTimeout() {} };
+  const made = [], got = [];
+  class WS { constructor(url) { this.url = url; this.readyState = 1; made.push(this); } send() {} close() {} }
+  const link = createLink({ base: 'wss://x', on: { msg() {}, state: (s) => got.push(s), fail: (w) => got.push(`fail:${w}`) }, WS, now: () => 1000, timers });
+  link.open('/create');
+  made[0].onmessage({ data: JSON.stringify({ t: 'room', token: 'a'.repeat(24), code: 'ABCDE' }) });
+  made[0].onclose({ code: 4001 });
+  assert.deepEqual(got, ['fail:replaced']);
+  assert.equal(made.length, 1);
+});

@@ -19,11 +19,17 @@ function refuse(why) {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+// per Worker instance, in memory only: no address is ever stored. Coming back to your seat after a drop
+// retries every 1.5 s, so it gets a wider gate (a made-up seat token only buys the wider gate, never a seat).
+const gate = R.createGate(), backGate = R.createGate({ per: 60 });
+
 export default {
   async fetch(req, env) {
     if (!R.originOk(req.headers.get('Origin'))) return new Response('not allowed', { status: 403 });
     if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return new Response('websockets only', { status: 426 });
     const url = new URL(req.url);
+    const back = /^[0-9a-f]{24}$/.test(url.searchParams.get('seat') || '');
+    if (!(back ? backGate : gate).allow(req.headers.get('CF-Connecting-IP') || '', Date.now())) return refuse('slow');
     const nick = R.cleanNick(url.searchParams.get('nick') || '');
     if (url.pathname === '/create') {
       for (let i = 0; i < 6; i++) { // a code already in use: try another
@@ -123,7 +129,7 @@ export class Room extends DurableObject {
     if (!room) return;
     const now = Date.now();
     const out = R.expire(room, now);
-    if (R.ended(room, now)) { this.room = null; await this.ctx.storage.deleteAll(); return; } // nobody for 30 min: the room is gone
+    if (R.ended(room, now)) { this.room = null; await this.ctx.storage.deleteAll(); return; } // nobody for 20 min: the room is gone
     this.deliver(out);
     await this.keep(); await this.schedule();
   }

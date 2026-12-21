@@ -958,7 +958,7 @@ function onlineScreen(prefill = '') {
         else if (m.t === 'back') toast('They are back.');
       },
       state(s) { toast(s === 'retrying' ? 'Connection lost: trying again…' : 'Connected again.'); },
-      fail(why) { toast({ unreachable: 'Can\'t reach the room server.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
+      fail(why) { toast({ unreachable: 'Can\'t reach the room server.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
     } });
     net.link = link;
     link.open(`${path}?nick=${encodeURIComponent(P.nick || '')}`);
