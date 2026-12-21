@@ -1263,7 +1263,14 @@ function tutorialStart(then) {
   placeScreen({ world: w, fleet, rules: T.rules, captain: T.captain, title: 'Tutorial: hide your fleet', onBack: () => { placeScreen.coach = null; finish(); then(); }, onDone: (places) => {
     placeScreen.coach = null;
     // a gentle first opponent: plain shots only (no mines or tricks while you learn)
-    const extras = { aiAct: (v, seat, r) => { const a = aiNext(v, seat.level, r); if (a?.t !== 'power') return a; const c = chooseShot(v, 'easy', r); return c ? { t: 'fire', x: c[0], y: c[1] } : null; } };
+    // (it fires at random cells it has not tried and never chases, so a first battle is a win to learn from)
+    const extras = { aiAct: (v, seat, r) => {
+      const free = [];
+      v.me.board.forEach((k, i) => { const x = i % v.w, y = Math.floor(i / v.w); if (canFireAt(k) && isOpen(makeGrid(w), x, y)) free.push([x, y]); });
+      if (!free.length) { const c = chooseShot(v, 'easy', r); return c ? { t: 'fire', x: c[0], y: c[1] } : null; }
+      const [x, y] = free[Math.floor(r() * free.length)];
+      return { t: 'fire', x, y };
+    } };
     startLocal({ mode: 'tutorial', world: w, rules: T.rules, coach, extras,
       seats: [{ kind: 'human', captain: T.captain, fleet, places }, { kind: 'ai', captain: T.rival, level: T.level, fleet: [...T.rivalFleet] }],
       onEnd: (won, stats) => { finish(); resultScreen({ won, stats, seats: [T.captain, T.rival], next: ['Continue', then], again: () => tutorialStart(then), back: then }); } });
