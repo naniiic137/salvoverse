@@ -62,7 +62,7 @@ test('the chips say what the rules are', () => {
 test('every mode\'s start screen shows the rules panel, and the pause menu shows the match rules (locked)', () => {
   const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
   // quick + same device (setupScreen), gauntlet, campaign (world card), online (lobby, host and guest), pause
-  assert.match(main, /function setupScreen\(mode\)[\s\S]*?modeRules\(mode, rules\)/);
+  assert.match(main, /function setupScreen\(mode\)[\s\S]*?modeRules\(mode, rules[,)]/);
   assert.match(main, /function gauntletStart\(\)[\s\S]*?modeRules\('gauntlet', rules/);
   assert.match(main, /function worldCard\(i\)[\s\S]*?modeRules\('campaign', rulesFor\('campaign'\)\)/);
   assert.match(main, /function lobbyScreen\([\s\S]*?rulesPanel\(\{ mode: 'online'[\s\S]*?locked: true/);
