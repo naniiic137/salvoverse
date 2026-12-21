@@ -79,7 +79,11 @@ public/            the whole game (served as it is)
   js/ai.js         the computer captains
   js/boss.js       boss tiers, the Gauntlet, rewards
   js/board.js      one grid on screen (canvas): markers, aiming, animations, taps and swipes
-  js/sprites.js    all art in code: chibi captains, ships/creatures, world backdrops
+  js/sprites.js    the chibi captains (pixel buffers) and colour helpers
+  js/shipart.js    ships and creatures on the grid   js/scenes.js  layered world scenes
+  js/kit.js        the pixel UI kit (frames, buttons, font, icons, text box, power cards, meters)
+  js/explain.js    every explanation: power cards, hazards, tutorial steps, results
+  js/practice.js   Practice and its cheat panel   js/aim.js  online live aim (throttle, glide, fade)
   js/settings.js   every setting + per-mode rules, with descriptions
   js/progress.js   campaign progress, unlocks, saved fleet (localStorage, try/catch)
   js/audio.js      WebAudio blips   js/ui.js  small helpers + controller   js/net.js  online link
