@@ -74,6 +74,9 @@ section { padding: 4px 6px; display: flex; flex-direction: column; gap: 8px; }
 .btn.teal, .btn.on { border-image-source: var(--sk-teal-btn); color: #062a24; text-shadow: 1px 1px 0 #a8f8e8; }
 .btn.teal:active:not(:disabled) { border-image-source: var(--sk-teal-down); }
 .btn.red { border-image-source: var(--sk-red-btn); }
+/* hovering keeps a teal or red button its own colour (the plain hover skin is brown: dark teal text on it was unreadable) */
+.btn.teal:hover:not(:disabled), .btn.on:hover:not(:disabled) { border-image-source: var(--sk-teal-btn); filter: brightness(1.1); }
+.btn.red:hover:not(:disabled) { border-image-source: var(--sk-red-btn); filter: brightness(1.1); }
 .btn.icon { min-width: 46px; padding: 2px; }
 .btn.tiny { min-height: 36px; font-size: 10px; padding: 0 4px 2px; border-width: 6px; border-image-width: 6px; }
 .btn.sq { min-width: 46px; padding: 0; font-size: 18px; }
@@ -405,6 +408,10 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .warnbox { color: var(--warn); padding: 6px 10px; border-left: 6px solid var(--warn); background: var(--paper-2); }
 .codebox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; }
 .codebox b { font: 400 40px var(--pixel); letter-spacing: 8px; color: var(--head); user-select: text; }
+.invite { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, 100%); }
+.invite .btn.big { width: 100%; min-height: 56px; font-size: 15px; }
+.invite .linkf { font-size: 18px; text-align: center; }
+canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 100%; height: auto; }
 .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .seat { padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; border: 8px solid transparent; border-image: var(--sk-brass) 4 / 8px; background: var(--paper-2); background-clip: padding-box; }
 .seat b { font: 400 11px var(--pixel); }

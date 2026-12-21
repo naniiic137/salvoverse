@@ -69,10 +69,18 @@ function strip(W, H, fn) {
 function cloudLayer(L, W, H) {
   if (!L.clouds) return null;
   return strip(W, H, (x, put) => {
+    // round, puffy pixel clouds (SNES style): overlapping round puffs on a flat base, a shaded
+    // underside and a bright rim on top, drawn row by row so the edges step like pixel art
+    const lo = shade(L.clouds, -0.12), hi = shade(L.clouds, 0.35);
+    const puff = (px, py, r, col) => { for (let yy = -r; yy <= r; yy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - yy * yy)) * 1.15); put(px - w, py + yy, w * 2, 1, col); } };
     for (let k = 0; k < Math.max(3, W / 70); k++) {
-      const cx = hash(k + 300) * W, cy = H * (0.08 + hash(k + 310) * 0.25), s = 4 + Math.floor(hash(k + 320) * 5);
-      const lo = shade(L.clouds, -0.1);
-      put(cx, cy + s, s * 7, s * 1.6, lo); put(cx + s, cy, s * 3, s * 2, L.clouds); put(cx + s * 3, cy - s * 0.8, s * 3, s * 2.6, L.clouds); put(cx + s * 5, cy + s * 0.4, s * 2, s * 1.4, L.clouds); put(cx + s * 0.5, cy + s * 0.8, s * 6, s * 1.2, L.clouds);
+      const cx = hash(k + 300) * W, cy = Math.round(H * (0.08 + hash(k + 310) * 0.25)), s = 3 + Math.floor(hash(k + 320) * 4);
+      const puffs = [[0, 0, s * 1.4], [s * 1.8, -s * 0.9, s * 1.9], [s * 3.8, -s * 0.2, s * 1.5], [s * 5.2, s * 0.4, s * 1.1]].map(([dx, dy, r]) => [Math.round(cx + dx), Math.round(cy + dy), Math.round(r)]);
+      for (const [px, py, r] of puffs) puff(px, py + 2, r, lo); // the shaded underside peeks out below
+      for (const [px, py, r] of puffs) puff(px, py, r, L.clouds);
+      put(Math.round(cx - s * 1.2), cy + Math.round(s * 0.4), Math.round(s * 7.2), Math.round(s * 0.9), L.clouds); // a flat base
+      put(Math.round(cx - s * 1.2), cy + Math.round(s * 1.3), Math.round(s * 7.2), 2, lo);
+      for (const [px, py, r] of puffs) put(px - Math.round(r * 0.5), py - r + 1, Math.max(2, Math.round(r * 0.9)), 1, hi); // the sunny rim
     }
   });
 }

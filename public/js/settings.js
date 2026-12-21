@@ -20,6 +20,7 @@ export const SETTINGS = [
   T('battleCaptains', 'Look', 'Big captains in battle', 'Show both captains large beside their grids, cheering and flinching. Off: small portraits only.', true),
   CH('pace', 'Play', 'Speed', 'How fast a match plays. Calm: every shot gets a clear beat (aim, splash, result) and the computer takes its time.', [['calm', 'Calm'], ['normal', 'Normal'], ['fast', 'Fast']], 'calm'),
   T('confirm', 'Play', 'Confirm shots', 'First tap aims, second tap (or the Fire button) fires. Off: one tap fires.', true),
+  T('keepMatches', 'Play', 'Keep matches after a refresh', 'If the page reloads or closes mid-match, offer to carry on where you were. Online: rejoin your seat by itself.', true),
   CH('aiSpeed', 'Play', 'Computer speed', 'Fine-tunes Speed for the computer only: how long it thinks before each shot.', [[900, 'Slow'], [500, 'Normal'], [220, 'Fast'], [0, 'Instant']], 500),
   T('hints', 'Help', 'Hints', 'Short explanations the first time you meet a hazard, a power or a boss, and the hint line under the grids.', true),
   T('tutorial', 'Help', 'Offer the tutorial', 'Offer the guided first battle when you start the campaign for the first time. It can always be replayed from How to play.', true),

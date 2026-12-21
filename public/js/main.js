@@ -13,15 +13,15 @@ import { createAimThrottle, createRemoteAim } from './aim.js';
 const aiHistory = {};
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
 import { SETTINGS, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
-import { loadProgress, saveProgress, wipeProgress, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
+import { loadProgress, saveProgress, wipeProgress, saveMatch, loadMatch, clearMatch, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
 import { paintCaptain } from './sprites.js';
 import { shipIcon } from './shipart.js';
 import { createBoard } from './board.js';
 import { sfx, setSound, unlock } from './audio.js';
 import { h, btn, toast, modal, topModal, closeTop, moveFocus, focusFirst, createPad } from './ui.js';
-import { createLink, serverFor, cleanCode, isCode } from './net.js';
+import { createLink, serverFor, cleanCode, isCode, inviteLink, parseInvite, keepSeat, keptSeat, forgetSeat } from './net.js';
 import { VERSION } from './version.js';
-import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, tickKit, iconCanvas } from './kit.js';
+import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, talkKey, tickKit, iconCanvas } from './kit.js';
 import { createScene, titleShip, paintMap, MAP } from './scenes.js';
 import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, paceOf, TEXT_CPS, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
 
@@ -102,6 +102,8 @@ const ctl = (items, touch = []) => controlsBar(items, { touch });
 
 function handleKey(e) {
   unlock();
+  // a captain is talking: real keys are handled by the text box itself, controller buttons here
+  if (e.fromPad && talkingNow()) { talkKey(e.key); return; }
   const m = topModal();
   if (m) {
     if (e.key === 'Escape') { if (closeTop()) e.preventDefault(); return; }
@@ -269,7 +271,8 @@ function campaignScreen(focusWorld = null) {
     const r = box.getBoundingClientRect();
     // whole steps when they fill the space well, else half steps (the map should fill its box)
     const fitK = Math.min((r.width - 32) / M.w, (r.height - 32) / M.h);
-    const k = Math.max(0.5, fitK >= 2 && Math.floor(fitK) / fitK > 0.85 ? Math.floor(fitK) : Math.floor(fitK * 2) / 2);
+    // (whole steps keep pixels crisp; otherwise the map fills its box: no empty bands round a small map)
+    const k = Math.max(0.5, fitK >= 2 && Math.floor(fitK) / fitK > 0.92 ? Math.floor(fitK) : Math.floor(fitK * 20) / 20);
     cv.style.width = `${M.w * k}px`; cv.style.height = `${M.h * k}px`;
     WORLDS.forEach((_, i) => { const b = btns[i]; b.style.left = `${16 + M.at[i][0] * k}px`; b.style.top = `${16 + M.at[i][1] * k}px`; });
   }
@@ -338,6 +341,48 @@ function rivalFor(worldId, mine) {
   return pool[Math.floor(rng() * pool.length)].id;
 }
 
+// What happens when a match ends, per mode (also used when a kept match is continued after a refresh).
+function duelEnd(i, cap, rival) {
+  const w = WORLDS[i];
+  return (won, stats) => {
+    const got = won ? recordWin(P, w.id, 'duel', S.bossFrequency, stats.shots[0], S.bossScaling) : null;
+    if (won) save();
+    // a world without a boss (Settings › Boss fights) is done after its duel: offer the next world then
+    const stage = stageOf(P, i, S.bossFrequency);
+    const next = !won ? null : stage === 'boss' ? ['Face the boss', () => campaignPlay(i, 'boss')]
+      : stage === 'done' && i + 1 < WORLDS.length ? ['Next world', () => { campaignScreen(); setTimeout(() => worldCard(i + 1), 60); }] : null;
+    resultScreen({ won, stats, seats: [cap, rival], got, next, again: () => campaignPlay(i, 'duel'), back: campaignScreen });
+  };
+}
+function campaignBossEnd(i, cap, tier) {
+  const w = WORLDS[i];
+  return (won, stats) => {
+    const got = won ? recordWin(P, w.id, 'boss', S.bossFrequency, 0, S.bossScaling) : null;
+    if (won) save();
+    const nxt = won && i + 1 < WORLDS.length ? ['Next world', () => { campaignScreen(); setTimeout(() => worldCard(i + 1), 60); }] : null;
+    resultScreen({ won, stats, seats: [cap, `boss-${BOSS_BY_WORLD[w.id].id}`], got, tier, next: nxt, again: () => campaignPlay(i, 'boss'), back: campaignScreen });
+  };
+}
+function gauntletEnd(boss, tier) {
+  return (won, stats) => {
+    if (won === null) { titleScreen(); return; }
+    const got = { captains: [], world: null, marker: null };
+    if (won) {
+      run.n++;
+      if (run.n > P.gauntlet.best) P.gauntlet.best = run.n;
+      const mk = gauntletReward(run.n);
+      if (mk && !P.markers.includes(mk)) { P.markers.push(mk); got.marker = mk; }
+      save();
+    }
+    const n = run.n;
+    if (!won) run = null;
+    resultScreen({ won, stats, seats: [stats.cap, `boss-${boss.id}`], got, tier, gauntlet: n,
+      next: won ? ['Next boss', gauntletNext] : null, again: won ? null : gauntletStart, back: titleScreen });
+  };
+}
+const quickEnd = (w, rules, cap, rival) => (won, stats) => resultScreen({ won, stats, seats: [cap, rival], again: () => quickFlow(w, rules), back: () => setupScreen('quick') });
+const hotseatEnd = (w, rules, caps) => (won, stats) => resultScreen({ won, stats, seats: caps, hotseat: true, again: () => hotseatFlow(w, rules), back: () => setupScreen('hotseat') });
+
 function campaignPlay(i, kind) {
   const w = WORLDS[i];
   captainScreen({ world: w, mode: 'campaign', title: kind === 'boss' ? 'Who faces the boss?' : 'Pick your captain', onBack: campaignScreen, onPick: (cap) => {
@@ -347,23 +392,10 @@ function campaignPlay(i, kind) {
       if (kind === 'duel') {
         const rival = rivalFor(w.id, cap);
         startLocal({ mode: 'campaign', world: w, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: shiftLevel(w.level, S.campaignLevel), fleet: fleetFor(w.id, rival, 1, null) }],
-          onEnd: (won, stats) => {
-            const got = won ? recordWin(P, w.id, 'duel', S.bossFrequency, stats.shots[0], S.bossScaling) : null;
-            if (won) save();
-            // a world without a boss (Settings › Boss fights) is done after its duel: offer the next world then
-            const stage = stageOf(P, i, S.bossFrequency);
-            const next = !won ? null : stage === 'boss' ? ['Face the boss', () => campaignPlay(i, 'boss')]
-              : stage === 'done' && i + 1 < WORLDS.length ? ['Next world', () => { campaignScreen(); setTimeout(() => worldCard(i + 1), 60); }] : null;
-            resultScreen({ won, stats, seats: [cap, rival], got, next, again: () => campaignPlay(i, 'duel'), back: campaignScreen });
-          } });
+          onEnd: duelEnd(i, cap, rival), resume: { kind: 'duel', i, cap, rival } });
       } else {
         const tier = S.bossStartTier + (S.bossScaling ? P.tier : 0);
-        startBoss({ world: w, bossId: BOSS_BY_WORLD[w.id].id, tier, cap, fleet, places, rules, onEnd: (won, stats) => {
-          const got = won ? recordWin(P, w.id, 'boss', S.bossFrequency, 0, S.bossScaling) : null;
-          if (won) save();
-          const nxt = won && i + 1 < WORLDS.length ? ['Next world', () => { campaignScreen(); setTimeout(() => worldCard(i + 1), 60); }] : null;
-          resultScreen({ won, stats, seats: [cap, `boss-${BOSS_BY_WORLD[w.id].id}`], got, tier, next: nxt, again: () => campaignPlay(i, 'boss'), back: campaignScreen });
-        } });
+        startBoss({ world: w, bossId: BOSS_BY_WORLD[w.id].id, tier, cap, fleet, places, rules, onEnd: campaignBossEnd(i, cap, tier), resume: { kind: 'cboss', i, cap, tier } });
       }
     } });
   } });
@@ -372,7 +404,7 @@ function campaignPlay(i, kind) {
 // =====================================================================
 // Bosses and the Gauntlet
 // =====================================================================
-function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
+function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd, resume = null }) {
   const g = makeGrid(world);
   let setup = bossSetup(bossId, tier, { scaling: S.bossScaling, phases: S.bossPhases });
   setup = fitBossFleet(setup, (f) => !!autoPlace(g, f, makeRng(1), { touch: rules.touch, tries: 60 }));
@@ -408,7 +440,7 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
     const bplaces = autoPlace(g, setup.fleet, makeRng(seedNow()), { touch: rules.touch }) || autoPlace(g, [setup.fleet[0]], makeRng(seedNow()), { touch: true });
     const bfleet = bplaces.length === setup.fleet.length ? setup.fleet : [setup.fleet[0]];
     return startLocal({ mode: 'boss', world, rules: { ...rules, phases: S.bossPhases }, boss: setup,
-      seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: null, bossId, level: setup.level, fleet: bfleet, places: bplaces }], onEnd });
+      seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: null, bossId, level: setup.level, fleet: bfleet, places: bplaces }], onEnd, resume });
   }
 }
 
@@ -421,21 +453,7 @@ function gauntletNext() {
   const { boss, tier } = gauntletBoss(run.n, S.bossStartTier);
   const w = worldById(boss.world), fleet = fleetFor(w.id, run.cap, 0, null), rules = rulesFor('gauntlet');
   placeScreen({ world: w, fleet, rules, captain: run.cap, title: `Boss ${run.n + 1}: ${boss.name}`, onBack: () => { run = null; titleScreen(); }, onDone: (places) => {
-    startBoss({ world: w, bossId: boss.id, tier, cap: run.cap, fleet, places, rules, onEnd: (won, stats) => {
-      if (won === null) { titleScreen(); return; }
-      const got = { captains: [], world: null, marker: null };
-      if (won) {
-        run.n++;
-        if (run.n > P.gauntlet.best) P.gauntlet.best = run.n;
-        const mk = gauntletReward(run.n);
-        if (mk && !P.markers.includes(mk)) { P.markers.push(mk); got.marker = mk; }
-        save();
-      }
-      const n = run.n;
-      if (!won) run = null;
-      resultScreen({ won, stats, seats: [won ? stats.cap : stats.cap, `boss-${boss.id}`], got, tier, gauntlet: n,
-        next: won ? ['Next boss', gauntletNext] : null, again: won ? null : gauntletStart, back: titleScreen });
-    } });
+    startBoss({ world: w, bossId: boss.id, tier, cap: run.cap, fleet, places, rules, onEnd: gauntletEnd(boss, tier), resume: { kind: 'gauntlet', bossId: boss.id, tier, run: { ...run } } });
   } });
 }
 
@@ -482,7 +500,7 @@ function quickFlow(w, rules) {
     placeScreen({ world: w, fleet, rules, captain: cap, title: 'Place your fleet', onBack: () => quickFlow(w, rules), onDone: (places) => {
       const rival = rivalFor(w.id, cap);
       const play = () => startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: rules.ai, fleet: fleetFor(w.id, rival, 1, rules.fleet === 'mine' ? P.fleet : null) }],
-        onEnd: (won, stats) => resultScreen({ won, stats, seats: [cap, rival], again: () => quickFlow(w, rules), back: () => setupScreen('quick') }) });
+        onEnd: quickEnd(w, rules, cap, rival), resume: { kind: 'quick', cap, rival } });
       play();
     } });
   } });
@@ -499,7 +517,7 @@ function hotseatFlow(w, rules) {
         // the coin is flipped here, so the hide screen can say who fires first
         const first = rules.first === 'random' ? (rng() < 0.5 ? 0 : 1) : rules.first;
         hideScreen(`Pass the device to player ${first + 1}`, `Player ${first + 1} fires first. Player ${2 - first}, look away!`, () => startLocal({ mode: 'hotseat', world: w, rules: { ...rules, first }, seats,
-          onEnd: (won, stats) => resultScreen({ won, stats, seats: [seats[0].captain, seats[1].captain], hotseat: true, again: () => hotseatFlow(w, rules), back: () => setupScreen('hotseat') }) }));
+          onEnd: hotseatEnd(w, rules, [seats[0].captain, seats[1].captain]), resume: { kind: 'hotseat', rules } }));
       }
     } });
   } });
@@ -669,11 +687,19 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
  * A local match (vs the computer, a boss, or two players on one device).
  * seats: [{ kind: 'human' | 'ai', captain, fleet, places?, level?, bossId? }, ...]
  */
-function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = null, extras = null }) {
+function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = null, extras = null, resume = null, restore = null }) {
   const g = makeGrid(world);
   // the computer hides its fleet: hard and brutal steer away from where you usually shoot first (this session)
-  const places = seats.map((s) => s.places || (s.kind === 'ai' && aiPlace(g, s.fleet, s.level, makeRng(seedNow()), { touch: rules.touch, history: aiHistory })) || autoPlace(g, s.fleet, makeRng(seedNow()), { touch: rules.touch }));
-  const match = createMatch({ world: world.id, fleets: seats.map((s) => s.fleet), captains: seats.map((s) => s.captain), places, rules, seed: seedNow(), boss });
+  const places = restore ? null : seats.map((s) => s.places || (s.kind === 'ai' && aiPlace(g, s.fleet, s.level, makeRng(seedNow()), { touch: rules.touch, history: aiHistory })) || autoPlace(g, s.fleet, makeRng(seedNow()), { touch: rules.touch }));
+  // restore: a kept match continued after a refresh (its state as it was after the last shot)
+  const match = restore ? restore.match : createMatch({ world: world.id, fleets: seats.map((s) => s.fleet), captains: seats.map((s) => s.captain), places, rules, seed: seedNow(), boss });
+  // keep the match after every shot, so a refresh can carry on (resume: how to rebuild its ending; none for the tutorial)
+  const keep = () => {
+    if (!resume || !S.keepMatches) return;
+    if (match.over) { clearMatch(); return; }
+    saveMatch({ v: 1, mode, world: world.id, rules, boss, match, resume, seat: session.seat, stats: battle?.stats?.() || restore?.stats || null,
+      seats: seats.map((x) => ({ kind: x.kind, captain: x.captain || null, level: x.level || null, bossId: x.bossId || null, fleet: x.fleet })) });
+  };
   const aiRng = makeRng(seedNow());
   const session = {
     mode, world, rules, seats, boss, coach, extras, match,
@@ -684,6 +710,7 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = nul
       const res = act(match, by, a);
       if (!res.ok) return res;
       battle.play(res.events, by);
+      keep();
       return res;
     },
     refresh() { session.view = viewFor(match, session.seat); },
@@ -710,12 +737,15 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = nul
     winnerIsMe: () => match.winner === 0,
     final: () => match,
     // giving up: on one device, whoever is looking gives up and the other player wins
-    quit: () => { onEnd(false, { ...battle.stats(), winner: mode === 'hotseat' ? 1 - session.seat : 1, cap: seats[0].captain }, true); },
-    finish: () => onEnd(match.winner === 0 || (mode === 'hotseat' ? match.winner : false), { ...battle.stats(), winner: match.winner, cap: seats[0].captain }),
+    quit: () => { clearMatch(); onEnd(false, { ...battle.stats(), winner: mode === 'hotseat' ? 1 - session.seat : 1, cap: seats[0].captain }, true); },
+    finish: () => { clearMatch(); onEnd(match.winner === 0 || (mode === 'hotseat' ? match.winner : false), { ...battle.stats(), winner: match.winner, cap: seats[0].captain }); },
   };
+  if (restore) { session.seat = restore.seat || 0; session.restoredStats = restore.stats; }
   session.refresh();
-  const battle = battleScreen(session);
+  let battle = null;
+  battle = battleScreen(session);
   session.battleApi = battle;
+  keep();
   battle.onTurnStart();
   if (seats[match.turn].kind === 'ai') session.afterPlay();
   return session;
@@ -739,6 +769,7 @@ function battleScreen(session) {
   let tab = 'foe', cursor = [Math.floor(g.w / 2), Math.floor(g.h / 2)], hover = null, armed = null, powerMode = false, rot = 0, locked = false, aiTimer = null, busyTill = 0;
   const log = [], myShots = [];
   const stats = { shots: [0, 0], hits: [0, 0], powers: [0, 0] };
+  for (const k of ['shots', 'hits', 'powers']) if (Array.isArray(session.restoredStats?.[k])) stats[k] = session.restoredStats[k].map((n) => Number(n) || 0).slice(0, 2);
   const v = () => session.view;
   const myTurn = () => !locked && v().mine && !session.over() && performance.now() >= busyTill;
   const coach = session.coach || null;
@@ -1091,6 +1122,8 @@ function battleScreen(session) {
     const at = hover || cursor;
     const showFoe = !isPhone() || tab === 'foe', showMe = !isPhone() || tab === 'me';
     const mine = myTurn();
+    // data-ready: you may act right now (the last shot has landed); helps the screen checks and assistive tech
+    if ((el.dataset.ready === '1') !== mine) el.dataset.ready = mine ? '1' : '';
     let aim = null, aimOk = true;
     if (mine && at) {
       aim = aimCells(at[0], at[1]);
@@ -1345,14 +1378,65 @@ function tutorialStart(then) {
   } });
 }
 function practiceStart() {
-  import('./practice.js').then((m) => m.practiceScreen({ P, S, save, show, header, ctl, startLocal, placeScreen, captainScreen, resultScreen, titleScreen, settingRow, powerCard, icon, toast, modal, btn, h, isPhone, capSprite, rng, seedNow })).catch((e) => { console.error(e); toast('Practice could not start.'); });
+  import('./practice.js').then((m) => m.practiceScreen(practiceApi())).catch((e) => { console.error(e); toast('Practice could not start.'); });
+}
+const practiceApi = () => ({ P, S, save, show, header, ctl, startLocal, placeScreen, captainScreen, resultScreen, titleScreen, settingRow, powerCard, icon, toast, modal, btn, h, isPhone, capSprite, rng, seedNow });
+
+/** The invite: a big share button (the phone's share sheet, or copy on a PC), the link itself and its QR code. */
+function inviteBox(code) {
+  const link = inviteLink(code);
+  const qr = h('canvas.qr', { 'aria-label': `QR code of the invite link for room ${code}`, role: 'img' });
+  import('./qr.js').then((m) => m.drawQR(qr, link, { scale: isPhone() ? 4 : 5 })).catch(() => qr.remove());
+  const label = h('span', { text: 'Share invite link' });
+  const field = h('input.inp.linkf', { type: 'text', readonly: true, value: link, 'aria-label': 'Invite link', on: { focus: (e) => e.target.select() } });
+  const share = btn(h('span.lab2', {}, icon('globe'), label), async () => {
+    const data = { title: 'Salvoverse', text: `Join my Salvoverse room: ${code}`, url: link };
+    try { if (navigator.share && isPhone()) { await navigator.share(data); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+    let ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch { /* no clipboard here */ }
+    if (!ok) { field.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+    if (ok) { label.textContent = 'Copied!'; toast('Invite link copied.'); setTimeout(() => { label.textContent = 'Share invite link'; }, 2000); } else toast('Copy the link from the box.');
+  }, 'gold big');
+  return h('div.invite', {}, share, field, qr, h('small', { text: 'Your friend opens the link (or scans it) and lands in this room.' }));
+}
+
+/** Carries on a match kept from before a refresh (Settings › Keep matches after a refresh). */
+function resumeMatch(saved) {
+  const r = saved.resume, w = worldById(saved.world);
+  if (r.kind === 'practice') { import('./practice.js').then((m) => m.practiceResume(practiceApi(), saved)).catch(() => { clearMatch(); titleScreen(); }); return; }
+  if (!w) { clearMatch(); titleScreen(); return; }
+  const seats = saved.seats.map((x) => ({ ...x }));
+  let onEnd = null;
+  if (r.kind === 'duel') onEnd = duelEnd(r.i, r.cap, r.rival);
+  else if (r.kind === 'cboss') onEnd = campaignBossEnd(r.i, r.cap, r.tier);
+  else if (r.kind === 'gauntlet') { run = { ...r.run }; onEnd = gauntletEnd(bossById(r.bossId), r.tier); }
+  else if (r.kind === 'quick') onEnd = quickEnd(w, saved.rules, r.cap, r.rival);
+  else if (r.kind === 'hotseat') onEnd = hotseatEnd(w, r.rules, seats.map((x) => x.captain));
+  if (!onEnd) { clearMatch(); titleScreen(); return; }
+  const mode = { duel: 'campaign', cboss: 'boss', gauntlet: 'boss', quick: 'quick', hotseat: 'hotseat' }[r.kind];
+  const go = () => startLocal({ mode, world: w, rules: saved.rules, seats, boss: saved.boss, onEnd, resume: r, restore: saved });
+  // same device: nobody sees a fleet until the player whose turn it is taps
+  if (mode === 'hotseat') hideScreen(`Player ${saved.match.turn + 1}'s turn`, 'Your battle is back. Pass the device, then tap.', go);
+  else go();
+}
+/** At start: a match was going when the page closed. Continue it, or start fresh. */
+function offerKeptMatch() {
+  const saved = S.keepMatches ? loadMatch() : null;
+  if (!saved) return false;
+  titleScreen();
+  const w = worldById(saved.world), what = { duel: 'a campaign duel', cboss: 'a boss fight', gauntlet: 'a Gauntlet run', quick: 'a quick match', hotseat: 'a same-device match', practice: 'a practice match' }[saved.resume.kind] || 'a match';
+  const m = modal(h('div.pause', {}, h('h2', {}, h('span.plate', { text: 'Continue your battle?' })),
+    h('p', { text: `You were in ${what}${w ? ` in ${w.name}` : ''} when the page closed.` }),
+    btn(h('span.lab2', {}, icon('sword'), 'Continue'), () => { m.close(); resumeMatch(saved); }, 'gold'),
+    btn('New game', () => { m.close(); clearMatch(); }, 'ghost')), { onClose: null });
+  return true;
 }
 
 // =====================================================================
 // Online 1v1
 // =====================================================================
 let net = null;
-function onlineScreen(prefill = '') {
+function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
   const server = serverFor();
   const nick = h('input.inp', { type: 'text', maxlength: 16, placeholder: 'Nickname (optional)', value: P.nick || '', autocomplete: 'off' });
   const code = h('input.inp.code', { type: 'text', maxlength: 5, placeholder: 'CODE', value: prefill, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
@@ -1365,14 +1449,19 @@ function onlineScreen(prefill = '') {
     h('section', {}, h('h3', { text: 'Join a room' }), h('div.row', {}, code, btn('Join', () => { keepNick(); if (!isCode(code.value)) { toast('A room code is 5 letters/numbers.'); return; } connect(`/${code.value}`); }))),
     h('p.hint', { text: 'No accounts. The server keeps both fleets hidden and checks every shot, and forgets the room when you leave.' }));
   show('online', el);
+  // an invite link (#join=CODE) goes straight into that room; a refresh mid-room rejoins the same seat
+  if (rejoin && server) { toast('Reconnecting…', 4000); connect(`/${rejoin.code}?seat=${rejoin.token}`); }
+  else if (join && isCode(prefill) && server) { toast(`Joining room ${prefill}…`); connect(`/${prefill}`); }
   function connect(path) {
     if (!server) { toast('Online play only works on the game\'s own website.'); return; }
     net?.close();
     const room = { meta: null, view: null };
     let session = null, battle = null, placed = false;
-    net = { link: null, close() { this.link?.close(); net = null; } };
+    // leaving on purpose forgets the seat (a refresh is not leaving: the seat is kept for this tab)
+    net = { link: null, close() { forgetSeat(); this.link?.close(); net = null; } };
     const link = createLink({ base: server, on: {
       msg(m) {
+        if (S.keepMatches && (m.t === 'room' || m.t === 'state')) keepSeat(room.meta?.code || m.code, room.meta?.token || m.token);
         if (m.t === 'room') { room.meta = m; route(); }
         else if (m.t === 'state') {
           room.view = m.view;
@@ -1386,10 +1475,10 @@ function onlineScreen(prefill = '') {
         else if (m.t === 'back') toast('They are back.');
       },
       state(s) { toast(s === 'retrying' ? 'Connection lost: trying again…' : 'Connected again.'); },
-      fail(why) { toast({ unreachable: navigator.onLine === false ? 'You are offline: online play needs a connection.' : 'Can\'t reach the room server.', tryagain: 'The room server is busy: try again.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
+      fail(why) { forgetSeat(); toast({ unreachable: navigator.onLine === false ? 'You are offline: online play needs a connection.' : 'Can\'t reach the room server.', tryagain: 'The room server is busy: try again.', lost: 'Lost the connection.', nosuch: 'No room with that code.', full: 'That room is full.', busy: 'That room is already playing.', badcode: 'That code isn\'t right.', replaced: 'This room is open in another tab or window now.', notin: 'You are no longer in that room.', flood: 'Too many messages: the room closed the line.', slow: 'Too many tries: wait a minute, then try again.' }[why] || `Online: ${why}`, 3500); net = null; onlineScreen(); },
     } });
     net.link = link;
-    link.open(`${path}?nick=${encodeURIComponent(P.nick || '')}`);
+    link.open(`${path}${path.includes('?') ? '&' : '?'}nick=${encodeURIComponent(P.nick || '')}`);
     function route() {
       const r = room.meta;
       // the match just ended (or the other player left mid-match): the battle shows the end, then the results and final boards
@@ -1415,7 +1504,7 @@ function onlineScreen(prefill = '') {
       } else hostBox.append(h('p', { text: `World: ${w.name}. Shots a turn: ${r.rules.shots}. Powers: ${r.rules.powers ? 'on' : 'off'}. The host picks.` }));
       const me = r.seats[r.you];
       const el2 = h('div.screen.lobby', {}, header('Room', () => { net?.close(); onlineScreen(); }),
-        h('div.codebox', {}, h('small', { text: 'Room code' }), h('b', { text: r.code })),
+        h('div.codebox', {}, h('small', { text: 'Room code' }), h('b', { text: r.code }), r.seats.some((x) => !x) ? inviteBox(r.code) : null),
         r.wins.some(Boolean) ? h('p.hint', { text: `Score: ${r.wins[r.you]} – ${r.wins[1 - r.you]}` }) : null,
         seatsRow, hostBox,
         h('div.row.sticky', {}, btn(me?.ready ? 'Not ready' : 'Ready!', () => link.send({ t: 'ready', on: !me?.ready }), 'gold')));
@@ -1458,7 +1547,8 @@ function onlineScreen(prefill = '') {
 document.getElementById('boot')?.remove();
 const q = new URLSearchParams(location.search);
 if (q.get('demo')) import('./demo.js').then((d) => d.runDemo(q.get('demo'), { startLocal, placeScreen, captainScreen, campaignScreen, titleScreen, worldCard, resultScreen, startBoss, settingsScreen, fleetEditor, howtoScreen, onlineScreen, setupScreen, practiceStart, tutorialStart, say, P, S, save, setEndBoards: (fb) => { endBoards = fb; } })).catch((e) => console.error(e));
-else if (/^#room=/.test(location.hash)) onlineScreen(cleanCode(location.hash.slice(6)));
-else titleScreen();
+else if (parseInvite(location.hash)) { const code = parseInvite(location.hash); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } onlineScreen(code, { join: true }); }
+else if (S.keepMatches && keptSeat()) onlineScreen('', { rejoin: keptSeat() });
+else if (!offerKeptMatch()) titleScreen();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

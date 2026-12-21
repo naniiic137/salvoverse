@@ -107,7 +107,10 @@ export function practiceScreen(api) {
   show('practice', el, { world: worldById(cfg.world) });
 }
 
-function go(api, cfg) {
+/** A practice match kept from before a refresh: rebuilt from its own options, then carried on. */
+export function practiceResume(api, saved) { go(api, cleanPractice(saved.resume.cfg), saved); }
+
+function go(api, cfg, restore = null) {
   const { h, btn } = api;
   const w = practiceWorld(cfg), base = worldById(w.base);
   const g = makeGrid(w), rng = makeRng(api.seedNow());
@@ -124,9 +127,10 @@ function go(api, cfg) {
     if (cfg.placeFoe) api.placeScreen({ world: w, fleet: foeFleet, rules, captain: bossId ? null : rival.id, title: 'Practice: hide THEIR fleet', onBack: placeMine, onDone: (theirs) => start(mine, theirs) });
     else start(mine, autoPlace(g, foeFleet, rng, {}) || autoPlace(g, foeFleet.slice(0, 1), rng, {}));
   } });
-  placeMine();
+  if (restore) start(restore.resume.mine, restore.resume.theirs, restore);
+  else placeMine();
 
-  function start(mine, theirs) {
+  function start(mine, theirs, restore = null) {
     const foeShips = theirs.length === foeFleet.length ? foeFleet : foeFleet.slice(0, theirs.length);
     let session = null, undo = [], stepToken = false, revealNext = false;
     const animWas = api.S.animSpeed;
@@ -154,7 +158,7 @@ function go(api, cfg) {
       leave: () => { api.S.animSpeed = animWas; },
     };
     const battle = () => session.battleApi;
-    session = api.startLocal({ mode: 'practice', world: w, rules, boss: setup, extras,
+    session = api.startLocal({ mode: 'practice', world: w, rules, boss: setup, extras, restore, resume: { kind: 'practice', cfg: { ...cfg }, mine, theirs },
       seats: [{ kind: 'human', captain: cfg.captain, fleet: myFleet, places: mine }, { kind: 'ai', captain: bossId ? null : rival.id, bossId, level: bossId ? setup.level : cfg.level, fleet: foeShips, places: theirs }],
       onEnd: (won, stats) => { api.S.animSpeed = animWas; api.resultScreen({ won, stats, seats: [cfg.captain, bossId ? `boss-${bossId}` : rival.id], again: () => start(mine, theirs), back: () => practiceScreen(api) }); } });
     // every action of yours: cheats first, a snapshot for Undo
@@ -176,7 +180,7 @@ function go(api, cfg) {
       after0();
     };
     applyCheats(session.match, cfg);
-    if (typeof cfg.shots === 'number') { session.match.shotsLeft = cfg.shots; session.match._topped = true; }
+    if (typeof cfg.shots === 'number' && !restore) { session.match.shotsLeft = cfg.shots; session.match._topped = true; }
     session.refresh();
     session.battleApi.redraw();
 

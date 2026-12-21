@@ -383,3 +383,5 @@ export function speak({ portrait = null, name = '', lines = [], cps = 45, onKey 
 }
 export const talkingNow = () => !!talking;
 export const stopTalking = () => talking?.finish();
+/** A controller button while a captain talks: A shows the rest / the next line, B skips (the pad sends no real key events). */
+export function talkKey(key) { if (!talking) return false; if (key === 'Enter') talking.next(); else if (key === 'Escape') talking.finish(); return true; }

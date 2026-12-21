@@ -47,7 +47,21 @@ export function loadProgress() {
 export function saveProgress(p) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); return true; } catch { return false; }
 }
-export function wipeProgress() { try { localStorage.removeItem(KEY); } catch { /* nothing kept anyway */ } }
+export function wipeProgress() { try { localStorage.removeItem(KEY); localStorage.removeItem(MATCH_KEY); } catch { /* nothing kept anyway */ } }
+
+// ---------- a match in progress, kept so a refresh doesn't lose it (Settings › Keep matches after a refresh) ----------
+const MATCH_KEY = 'salvoverse.match';
+const MATCH_DAYS = 7;
+export function saveMatch(m) { try { localStorage.setItem(MATCH_KEY, JSON.stringify({ ...m, at: Date.now() })); return true; } catch { return false; } }
+/** The kept match, or null when there is none, it is broken, or it is more than a week old. */
+export function loadMatch() {
+  try {
+    const m = JSON.parse(localStorage.getItem(MATCH_KEY) || 'null');
+    if (!m || m.v !== 1 || typeof m.mode !== 'string' || !m.match || !m.resume || Date.now() - (m.at || 0) > MATCH_DAYS * 864e5) return null;
+    return m;
+  } catch { return null; }
+}
+export function clearMatch() { try { localStorage.removeItem(MATCH_KEY); } catch { /* nothing kept */ } }
 
 /** Does world number i end in a boss fight, with this "boss fights" setting? */
 export function hasBoss(i, freq) {
