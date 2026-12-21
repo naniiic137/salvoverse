@@ -45,7 +45,7 @@ export const BOSSES = [
     look: { species: 'alien', skin: '#a890c8', hair: '#6a4a8a', style: 'none', hat: 'dome', coat: '#3a2a5a', coat2: '#f0d8ff', eye: '#1a1a1a' } }),
   D({ id: 'cometthrone', world: 'driftcoil', name: 'Halcyon Vex', title: 'Rider of the Comet Throne', flagship: 'b_cometlord', escorts: ['starhopper', 'solarsail', 'pod'],
     power: 'b_broadside', every: 4, spawn: 'pod', spawnEvery: 4, taunt: 'You\'re slow. I\'m already behind you.',
-    look: { skin: '#f0c8a0', hair: '#f0f0f0', style: 'spiky', hat: 'goggles', coat: '#4a2a6a', coat2: '#f0c040', scarf: '#f04a4a' } }),
+    look: { skin: '#e0b088', hair: '#ff8a3d', style: 'long', beard: 'goatee', hat: 'none', coat: '#2a1a4a', coat2: '#5ef2d6', scarf: '#5ef2d6', prop: 'staff', eye: '#5ef2d6' } }),
   D({ id: 'choir', world: 'wellspring', name: 'The Hungry Choir', title: 'Song at the Bottom of the Well', flagship: 'b_singularity', escorts: ['voidmote', 'gloopslug', 'tentacle'],
     power: 'b_quake', every: 4, regen: 4, spawn: 'voidmote', spawnEvery: 4, taunt: 'Sing with us. Everyone does, in the end.',
     look: { species: 'void', skin: '#2a2038', hair: '#0e0a16', style: 'hood', coat: '#1a1424', coat2: '#ff4a6a', eye: '#ff4a6a' } }),

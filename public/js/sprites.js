@@ -25,6 +25,20 @@ function buf() { return Array.from({ length: SPRITE_H }, () => new Array(SPRITE_
 function rect(b, x, y, w, h, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (j >= 0 && j < SPRITE_H && i >= 0 && i < SPRITE_W) b[j][i] = c; }
 const px = (b, x, y, c) => rect(b, x, y, 1, 1, c);
 
+/** The outfit a captain wears when their look doesn't name one: by kind, else picked from their colours (stable). */
+function bodyFor(look) {
+  const sp = look.species || 'human';
+  if (sp === 'robot' || sp === 'golem' || sp === 'insect') return 'armor';
+  if (sp === 'void' || sp === 'glass' || sp === 'crystal') return 'robe';
+  if (sp === 'yeti') return 'cloak';
+  if (sp === 'fish') return 'vest';
+  if (look.hat === 'fur' || look.hat === 'witch') return look.hat === 'fur' ? 'cloak' : 'robe';
+  const key = `${look.coat}${look.hair}${look.skin}${look.style}`;
+  let n = 0;
+  for (const ch of key) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return ['coat', 'cloak', 'vest', 'robe', 'coat', 'armor'][Math.floor(hash(n) * 6)];
+}
+
 /** The pixels of a captain (or a boss) as rows of colours (null = see-through). */
 export function captainPixels(look, { blink = false, boss = false } = {}) {
   const b = buf();
@@ -37,13 +51,54 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
   rect(b, 7, 33, 4, 2, '#3a2a22'); rect(b, 13, 33, 4, 2, '#3a2a22');
   if (sp === 'robot') { rect(b, 8, 30, 3, 3, shade(skin, -0.3)); rect(b, 13, 30, 3, 3, shade(skin, -0.3)); rect(b, 7, 33, 4, 2, shade(skin, -0.45)); rect(b, 13, 33, 4, 2, shade(skin, -0.45)); }
   if (sp === 'golem' || sp === 'yeti') { rect(b, 7, 30, 4, 5, sp === 'yeti' ? hairD : shade(skin, -0.2)); rect(b, 13, 30, 4, 5, sp === 'yeti' ? hairD : shade(skin, -0.2)); }
-  // body (a coat or robe), arms, hands
-  rect(b, 6, 18, 12, 12, coat); rect(b, 6, 18, 2, 12, coatD); rect(b, 16, 18, 2, 12, coatD);
-  rect(b, 11, 18, 2, 12, trim); rect(b, 8, 18, 1, 12, coatL);
-  rect(b, 6, 28, 12, 2, coatD);
-  rect(b, 6, 24, 12, 2, belt); rect(b, 11, 24, 2, 2, '#d9b45a');
-  rect(b, 4, 19, 2, 7, coat); rect(b, 18, 19, 2, 7, coat); rect(b, 4, 19, 1, 7, coatD); rect(b, 19, 19, 1, 7, coatD);
-  rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+  // body: one of five outfits, so a row of captains reads as different people, not one coat in new colours
+  const outfit = boss ? 'cloak' : look.body || bodyFor(look);
+  const gold = '#d9b45a';
+  if (outfit === 'robe') {
+    // a long robe down to the boots, a sash, wide sleeves
+    rect(b, 6, 18, 12, 14, coat); rect(b, 5, 26, 14, 6, coat); rect(b, 5, 26, 1, 6, coatD); rect(b, 18, 26, 1, 6, coatD);
+    rect(b, 6, 18, 2, 8, coatD); rect(b, 16, 18, 2, 8, coatD); rect(b, 8, 18, 1, 13, coatL);
+    rect(b, 5, 31, 14, 1, trim); rect(b, 11, 18, 2, 4, trim); rect(b, 10, 18, 4, 1, trim);
+    rect(b, 6, 23, 12, 2, belt); rect(b, 14, 25, 2, 4, belt);
+    rect(b, 3, 19, 3, 7, coat); rect(b, 18, 19, 3, 7, coat); rect(b, 3, 25, 3, 1, trim); rect(b, 18, 25, 3, 1, trim);
+    rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+  } else if (outfit === 'cloak') {
+    // a cape behind, a fur or cloth collar, a tunic under it (bosses wear this, with shoulder plates)
+    const cape = shade(coat, -0.38);
+    rect(b, 4, 18, 16, 14, cape); rect(b, 3, 22, 1, 10, cape); rect(b, 20, 22, 1, 10, cape);
+    rect(b, 7, 18, 10, 12, coat); rect(b, 7, 18, 1, 12, coatD); rect(b, 16, 18, 1, 12, coatD); rect(b, 9, 18, 1, 11, coatL);
+    rect(b, 7, 28, 10, 2, coatD); rect(b, 7, 24, 10, 2, belt); rect(b, 11, 24, 2, 2, gold);
+    rect(b, 5, 17, 14, 2, trim); rect(b, 6, 19, 2, 1, trim); rect(b, 16, 19, 2, 1, trim); px(b, 11, 19, gold); px(b, 12, 19, gold);
+    rect(b, 4, 20, 2, 6, cape); rect(b, 18, 20, 2, 6, cape);
+    rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+    if (boss) { rect(b, 3, 17, 4, 3, trim); rect(b, 17, 17, 4, 3, trim); rect(b, 3, 17, 4, 1, shade(trim, 0.3)); rect(b, 17, 17, 4, 1, shade(trim, 0.3)); }
+  } else if (outfit === 'armor') {
+    // a plated chest, shoulder pads, a plain belt
+    rect(b, 6, 18, 12, 12, coat); rect(b, 6, 18, 2, 12, coatD); rect(b, 16, 18, 2, 12, coatD); rect(b, 6, 28, 12, 2, coatD);
+    const plate = shade(trim, -0.1);
+    rect(b, 8, 19, 8, 5, plate); rect(b, 8, 19, 8, 1, shade(plate, 0.3)); rect(b, 8, 23, 8, 1, shade(plate, -0.25));
+    px(b, 9, 21, shade(plate, -0.35)); px(b, 14, 21, shade(plate, -0.35));
+    rect(b, 6, 25, 12, 1, belt);
+    rect(b, 3, 18, 4, 3, plate); rect(b, 17, 18, 4, 3, plate); rect(b, 3, 18, 4, 1, shade(plate, 0.3)); rect(b, 17, 18, 4, 1, shade(plate, 0.3));
+    rect(b, 4, 21, 2, 5, coat); rect(b, 18, 21, 2, 5, coat);
+    rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+  } else if (outfit === 'vest') {
+    // a shirt with rolled sleeves and an open vest
+    const shirt = shade(trim, 0.15);
+    rect(b, 6, 18, 12, 12, shirt); rect(b, 6, 18, 4, 11, coat); rect(b, 14, 18, 4, 11, coat); rect(b, 6, 18, 1, 11, coatD); rect(b, 17, 18, 1, 11, coatD);
+    rect(b, 10, 18, 4, 2, shade(shirt, -0.12)); px(b, 11, 21, shade(shirt, -0.3)); px(b, 11, 23, shade(shirt, -0.3));
+    rect(b, 6, 25, 12, 2, belt); rect(b, 11, 25, 2, 2, gold); rect(b, 6, 27, 12, 3, shade(coat, -0.3));
+    rect(b, 4, 19, 2, 4, shirt); rect(b, 18, 19, 2, 4, shirt); rect(b, 4, 23, 2, 3, skin); rect(b, 18, 23, 2, 3, skin);
+    rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+  } else {
+    // the long coat with a centre trim, a belt and a buckle
+    rect(b, 6, 18, 12, 12, coat); rect(b, 6, 18, 2, 12, coatD); rect(b, 16, 18, 2, 12, coatD);
+    rect(b, 11, 18, 2, 12, trim); rect(b, 8, 18, 1, 12, coatL);
+    rect(b, 6, 28, 12, 2, coatD);
+    rect(b, 6, 24, 12, 2, belt); rect(b, 11, 24, 2, 2, gold);
+    rect(b, 4, 19, 2, 7, coat); rect(b, 18, 19, 2, 7, coat); rect(b, 4, 19, 1, 7, coatD); rect(b, 19, 19, 1, 7, coatD);
+    rect(b, 4, 26, 2, 2, skin); rect(b, 18, 26, 2, 2, skin);
+  }
   if (sp === 'yeti') { rect(b, 4, 19, 2, 7, hair); rect(b, 18, 19, 2, 7, hair); }
   // head
   const hx = 5, hy = 3, hw = 14, hh = 15;
@@ -133,7 +188,15 @@ export function captainPixels(look, { blink = false, boss = false } = {}) {
   if (prop === 'orb') { rect(b, 1, 23, 4, 4, look.eye); px(b, 1, 23, null); px(b, 4, 23, null); px(b, 2, 23, '#ffffff'); }
   if (prop === 'book') { rect(b, 0, 24, 5, 5, '#7a2a2a'); rect(b, 1, 25, 3, 3, '#e8e0c8'); }
   if (prop === 'pick') { rect(b, 2, 17, 1, 13, wood); rect(b, 0, 16, 6, 2, metal); px(b, 0, 18, metal); }
-  if (boss) { for (let k = 0; k < 5; k++) rect(b, 5 + k * 3, 0, 2, 2, '#ffd23f'); }
+  if (boss) {
+    // a spiked crown sitting right on top of whatever the head ends in (hair, hat, dome), never floating
+    let top = 0;
+    while (top < 12 && !b[top].slice(7, 17).some(Boolean)) top++;
+    const y = Math.max(0, top - 2);
+    rect(b, 6, y + 1, 12, 1, '#e0a820');
+    for (let k = 0; k < 5; k++) rect(b, 6 + k * 3 - (k === 4 ? 1 : 0), y, 2, 1, '#ffd23f');
+    px(b, 11, y + 1, '#ff4a6a'); px(b, 12, y + 1, '#ff4a6a');
+  }
   return b;
 }
 
