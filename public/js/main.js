@@ -740,7 +740,8 @@ function startLocal({ mode, world, rules, seats, boss = null, onEnd, coach = nul
     quit: () => { clearMatch(); onEnd(false, { ...battle.stats(), winner: mode === 'hotseat' ? 1 - session.seat : 1, cap: seats[0].captain }, true); },
     finish: () => { clearMatch(); onEnd(match.winner === 0 || (mode === 'hotseat' ? match.winner : false), { ...battle.stats(), winner: match.winner, cap: seats[0].captain }); },
   };
-  if (restore) { session.seat = restore.seat || 0; session.restoredStats = restore.stats; }
+  // same device: carry on through the eyes of whoever's turn it is (the hide screen came first)
+  if (restore) { session.seat = mode === 'hotseat' ? match.turn : 0; session.restoredStats = restore.stats; }
   session.refresh();
   let battle = null;
   battle = battleScreen(session);
