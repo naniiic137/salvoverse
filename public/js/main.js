@@ -558,7 +558,9 @@ function setupScreen(mode) {
     requestAnimationFrame(() => stage?._fit());
   }
   function pick(side) {
-    pickCaptain(setupApi(), { ids: captainChoices(w.id, mode), sel: side === 'me' ? me : foe, random: side === 'foe' && !two,
+    // every captain is shown: the ones not met yet as silhouettes (so you can see what is still to come)
+    const can = captainChoices(w.id, mode);
+    pickCaptain(setupApi(), { ids: [...can, ...CAPTAINS.map((c) => c.id).filter((id) => !can.includes(id))], lockedIds: CAPTAINS.map((c) => c.id).filter((id) => !can.includes(id)), sel: side === 'me' ? me : foe, random: side === 'foe' && !two,
       title: side === 'me' ? (two ? 'Player 1: captain' : 'Your captain') : two ? 'Player 2: captain' : 'Your rival',
       onPick: (id) => { if (side === 'me') me = id; else foe = id; sfx.click(); keep(); paintStage(); } });
   }

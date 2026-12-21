@@ -251,6 +251,9 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .rchip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 3px; font-size: 19px; line-height: 1.1; background: var(--paper-2); border: 2px solid var(--line); white-space: nowrap; }
 .rchip .ico { width: 16px; height: 16px; }
 .rlock { font-size: 17px; color: var(--warn); }
+.modal .rulesbar { flex-direction: column; align-items: stretch; gap: 4px; }
+.modal .rchips { justify-content: center; }
+.modal .rlab { justify-content: center; }
 .modal-back.wide .modal { width: min(1000px, 100%); }
 .rsheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; text-align: left; }
 .rgroup { display: flex; flex-direction: column; gap: 0; }
@@ -745,6 +748,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #24140c; max-width: 10
   .bossrow { display: flex; overflow-x: auto; }
   .optgrid { grid-template-columns: 1fr; }
   .setgrid { grid-template-columns: 1fr; }
+  .cheat.closed { top: auto; bottom: 74px; }
   .ftabs { display: flex; overflow-x: auto; }
   .ftab { flex: 0 0 150px; }
   .fgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

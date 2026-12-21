@@ -84,6 +84,15 @@ export function runDemo(name, api) {
       break;
     }
     case 'gauntlet': api.gauntletStart(); break;
+    case 'rulesheet': api.setupScreen(q.get('mode') || 'quick'); setTimeout(() => document.querySelector('.rulesbar .btn.edit')?.click(), 300); break;
+    case 'pickcap': api.setupScreen('quick'); setTimeout(() => document.querySelectorAll('.vchange')[1]?.click(), 300); break;
+    case 'pause': {
+      const f0 = fleetFor(w.id, caps[0].id, 0), f1 = fleetFor(w.id, caps[1].id, 1);
+      api.S.hints = false;
+      api.startLocal({ mode: 'quick', world: w, rules: { ...rules, shots: 2, extra: true }, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
+      setTimeout(() => document.querySelector('.bar .btn')?.click(), 500);
+      break;
+    }
     case 'gallery': if (q.get('tab')) api.P.galleryTab = q.get('tab'); if (q.get('all')) api.S.unlockAll = true; api.captainsGallery(); break;
     case 'hotseat': api.setupScreen('hotseat'); break;
     case 'settings': api.settingsScreen(api.titleScreen); break;
@@ -129,6 +138,7 @@ export function runDemo(name, api) {
         for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'touch' }));
       };
       api.S.hideScreen = true;
+      const waitFor = async (sel, ms = 6000) => { const t0 = Date.now(); while (!document.querySelector(sel) && Date.now() - t0 < ms) await wait(100); };
       (async () => {
         api.titleScreen(); await wait(200);
         click('.menu .btn', name === 'flow-quick' ? 1 : 3); await wait(200);
@@ -138,7 +148,7 @@ export function runDemo(name, api) {
         await pick();
         if (name === 'flow-hotseat') { click('.hidebox .btn'); await wait(200); await pick(); if (q.get('stop') === 'hide') return; click('.hidebox .btn'); await wait(300); }
         const cv = document.querySelector('.gw.foe canvas');
-        for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; click('.modal-back.hide .btn'); await wait(900); } }
+        for (let k = 0; k < 3; k++) { tap(cv, 2 + k, 3); await wait(60); tap(cv, 2 + k, 3); await wait(name === 'flow-hotseat' ? 1500 : 900); if (name === 'flow-hotseat' && document.querySelector('.modal-back.hide')) { if (q.get('stop') === 'pass') return; click('.modal-back.hide .btn'); await wait(900); const c2 = document.querySelector('.gw.foe canvas'); tap(c2, 6, 6); await wait(60); tap(c2, 6, 6); await wait(1500); if (q.get('stop') === 'p2') return; await waitFor('.modal-back.hide .btn'); click('.modal-back.hide .btn'); await wait(900); } }
       })().catch((e) => console.error(e));
       break;
     }
@@ -154,10 +164,12 @@ export function runDemo(name, api) {
       Object.assign(api.S, { pace: 'fast', confirm: false, hints: false, tutorial: false, aiSpeed: 0 });
       api.P.tutorial = true;
       api.P.rules = { ...api.P.rules, quick: { ...(api.P.rules?.quick || {}), shots: Number(q.get('shots') || 3) }, quickWorld: w.id };
+      const practice = q.get('mode') === 'practice';
+      if (practice) api.P.practice = { ...(api.P.practice || {}), world: w.id, shots: 3, botSpeed: 0 };
       (async () => {
         api.titleScreen(); await wait(200);
-        click('.menu .btn', 1); await wait(300);
-        click('.btn.go'); await wait(300);
+        click('.menu .btn', practice ? 5 : 1); await wait(400);
+        [...document.querySelectorAll('.btn.go')].find((b) => b.offsetParent !== null).click(); await wait(300);
         click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(600);
         const cells = [];
         for (let y = 0; y < w.grid.length; y++) for (let x = 0; x < w.grid[0].length; x++) if (w.grid[y][x] === '.') cells.push([x, y]);
@@ -170,7 +182,7 @@ export function runDemo(name, api) {
         }
         console.log(`FLOW-PLAY: ${document.body.dataset.screen} after ${k} taps`);
         if (document.body.dataset.screen !== 'result') { console.error('FLOW-PLAY did not reach the result screen'); return; }
-        if (q.get('back')) { await wait(800); document.querySelector('.result [data-back]').click(); await wait(300); if (document.body.dataset.screen !== 'quick') console.error(`BACK FAILED: ${document.body.dataset.screen}`); }
+        if (q.get('back')) { await wait(800); document.querySelector('.result [data-back]').click(); await wait(300); if (document.body.dataset.screen !== (practice ? 'practice' : 'quick')) console.error(`BACK FAILED: ${document.body.dataset.screen}`); }
       })().catch((e) => console.error(e));
       break;
     }
