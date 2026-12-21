@@ -65,7 +65,7 @@ Touch / mouse: tap. Phone: one grid at a time, tabs or swipe to switch, 44 px+ t
 - **Final boards** on every result screen (`finalView` in main.js, `finalBoards()` in rules.js): both grids, every ship (sunk = wreck, still afloat = gold glow), all shots, mines, decoys, a summary per side. `viewFor()` carries `final` only when the match is over, so the room server sends the other fleet only then; when a player leaves mid-battle, the one who stays wins and gets that final state.
 - **Matches survive a refresh** (Settings › Keep matches after a refresh, on): local matches (campaign, boss, Gauntlet, quick, same device, practice; not the tutorial) are saved to `salvoverse.match` after every shot and offered back at start (Continue / New game). Online keeps the room code and seat token in sessionStorage (this tab only) and rejoins by itself.
 - **Invite links:** `https://<site>/#join=CODE` (a fragment: the code never reaches a server log), a big Share invite link button (share sheet on phones, copy on PCs), the link in a box, and a QR code drawn in code (`js/qr.js`).
-- The tutorial's scripted opponent never sinks a learner's last ship (real bots never see your fleet).
+- The tutorial's scripted opponent stops aiming at your ships once half of them are down, so a learner always wins (real bots never see your fleet).
 
 ## 3. Online 1v1 (rooms/)
 

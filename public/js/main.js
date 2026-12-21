@@ -1360,12 +1360,12 @@ function tutorialStart(then) {
     placeScreen.coach = null;
     // a gentle first opponent: plain shots only (no mines or tricks while you learn)
     // (it fires at random cells it has not tried and never chases, so a first battle is a win to learn from)
-    // A learner must be able to win: once only one of your ships is still afloat, this scripted
-    // opponent (the tutorial only, never a real bot) keeps its shots off it. Real bots never see your fleet.
+    // A learner must win, and gently: once half of your ships are down, this scripted opponent
+    // (the tutorial only, never a real bot) keeps its shots off the rest. Real bots never see your fleet.
     let sess = null;
     const spare = () => {
-      const mine = sess?.final?.()?.players[0].ships.filter((s) => !s.sunk) || [];
-      return mine.length === 1 ? new Set(mine[0].cells.map(([x, y]) => `${x},${y}`)) : new Set();
+      const ships = sess?.final?.()?.players[0].ships || [], afloat = ships.filter((s) => !s.sunk);
+      return afloat.length <= Math.ceil(ships.length / 2) ? new Set(afloat.flatMap((s) => s.cells.map(([x, y]) => `${x},${y}`))) : new Set();
     };
     const extras = { aiAct: (v, seat, r) => {
       const free = [], keepOff = spare();
