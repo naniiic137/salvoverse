@@ -82,5 +82,6 @@ export const CAPTAINS = [
 ];
 
 export const CAPTAIN_BY_ID = Object.fromEntries(CAPTAINS.map((c) => [c.id, c]));
-export const captainById = (id) => CAPTAIN_BY_ID[id] || null;
+// (no captain is null: one captain's id is the word 'null', so a missing id must not find her)
+export const captainById = (id) => (id === null || id === undefined ? null : CAPTAIN_BY_ID[id] || null);
 export const captainsOf = (worldId) => CAPTAINS.filter((c) => c.world === worldId);

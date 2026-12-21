@@ -150,7 +150,7 @@ test('charge and rest: fire to charge, a full bar lets you use it once, then it 
   actFire(m, 0, 0, 0); // a hit: +2
   assert.equal(m.players[0].charge, 2);
   passTurn(m, 0);
-  m.players[0].charge = 5;
+  m.players[0].charge = 11; // Fishfinder's cost
   assert.equal(R.canPower(m, 0), true);
   R.act(m, 0, { t: 'power', x: 5, y: 5, r: 0 });
   assert.equal(m.players[0].charge, 0);
@@ -165,8 +165,8 @@ test('charge and rest: fire to charge, a full bar lets you use it once, then it 
   const off = charged(['fishfinder', null], { powers: false });
   assert.equal(R.canPower(off, 0), false);
   // charge speed
-  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'fast' } }), 0).me.need, 3);
-  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'slow' } }), 0).me.need, 8);
+  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'fast' } }), 0).me.need, 6);
+  assert.equal(R.viewFor(smallMatch({ powers: ['fishfinder', null], rules: { charge: 'slow' } }), 0).me.need, 17);
 });
 
 test('reveal: a 3×3 look marks ship and empty cells, fires nothing', () => {
