@@ -53,7 +53,8 @@ export const closeTop = () => { const m = topModal(); if (m && !m.sticky) { m.cl
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex="0"], input, select';
 export function focusFirst(root) {
-  const el = root.querySelector('[data-first]') || root.querySelector(FOCUSABLE);
+  // never start on Back: Enter / A on a fresh screen would leave it at once
+  const el = root.querySelector('[data-first]') || root.querySelector('.capcard.on, .wchip.on') || [...root.querySelectorAll(FOCUSABLE)].find((e) => !e.dataset.back) || root.querySelector(FOCUSABLE);
   el?.focus?.({ preventScroll: false });
 }
 /** Moves the focus to the nearest button in a direction (arrow keys and controller in menus). */

@@ -411,7 +411,8 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
   const places = fleet.map(() => null);
   let sel = 0, r = 0, f = 0, cursor = [Math.floor(g.w / 2), Math.floor(g.h / 2)], hover = null;
   const tray = h('div.tray');
-  const cv = h('canvas.grid');
+  // the grid itself takes the focus first, so arrows move the cursor and Enter places (not a tray button)
+  const cv = h('canvas.grid', { tabindex: '0', 'data-first': '', 'aria-label': 'Your waters: arrows move, Enter places, R turns, F flips' });
   const wrap = h('div.cv', {}, cv);
   const board = createBoard(cv, { onCell: (x, y) => tapCell(x, y), onHover: (c) => { hover = c; if (c) cursor = c; } });
   const status = h('p.status');
@@ -577,7 +578,8 @@ function battleScreen(session) {
   const pauseBtn = btn('❚❚', () => pause(), 'ghost icon');
   pauseBtn.setAttribute('aria-label', 'Pause');
   // ----- grids -----
-  const foeCv = h('canvas.grid'), meCv = h('canvas.grid');
+  // the enemy grid takes the focus first: arrows aim, Enter fires (the pause button used to get it, so Enter paused)
+  const foeCv = h('canvas.grid', { tabindex: '0', 'data-first': '', 'aria-label': 'Enemy waters: arrows aim, Enter fires, P power, Tab switches grid' }), meCv = h('canvas.grid');
   const foeFleet = h('div.fleetlist'), myFleet = h('div.fleetlist');
   const foeWrap = h('section.gw.foe', {}, h('h3', { text: 'Enemy waters' }), h('div.cv', {}, foeCv), foeFleet);
   const meWrap = h('section.gw.me', {}, h('h3', { text: 'Your fleet' }), h('div.cv', {}, meCv), myFleet);
