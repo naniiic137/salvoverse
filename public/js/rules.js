@@ -7,7 +7,8 @@
 // only ever see viewFor(match, seat), which leaves hidden things out.
 
 import { shipById } from './data/ships.js';
-import { worldById } from './data/worlds.js';
+import { worldById, factionFleet } from './data/worlds.js';
+import { captainById } from './data/captains.js';
 import { powerById, patternCells } from './data/powers.js';
 
 /** What a cell of your board (your knowledge of the enemy's waters) can be. */
@@ -161,6 +162,18 @@ export function autoPlace(g, fleet, rng, { touch = true, fixed = [], avoid = nul
   return null;
 }
 
+/**
+ * The fleet a seat sails with: custom (a fleet from the editor) if given; else the fleet of the
+ * captain's faction when the captain belongs to this world; else seat 0 takes the world's first
+ * faction and seat 1 its last (on two-faction worlds that is the other side).
+ */
+export function fleetFor(worldId, captainId, seat, custom = null) {
+  if (Array.isArray(custom) && custom.length) return [...custom];
+  const w = worldById(worldId), c = captainById(captainId);
+  if (c && c.world === w.id) return [...factionFleet(w, c.faction)];
+  return [...w.factions[seat ? w.factions.length - 1 : 0].fleet];
+}
+
 // ---------- the match ----------
 const powerNeed = (rules, p) => (!p ? Infinity : rules.charge === 'slow' ? Math.ceil(p.cost * 1.5) : rules.charge === 'fast' ? Math.ceil(p.cost / 2) : p.cost);
 
@@ -186,7 +199,7 @@ export function createMatch(o) {
     if (!chk.ok) throw new Error(`fleet ${s}: ${chk.why}`);
     const cap = o.captains[s] || null;
     return {
-      captain: cap, power: o.powers?.[s] || null,
+      captain: cap, power: o.powers?.[s] ?? captainById(cap)?.power ?? null,
       ships: makeShips(g, o.fleets[s], chk.cells, s === 1 && !!o.boss?.armorExtra),
       decoy: null, mines: [], cloak: null,
       board: new Array(g.w * g.h).fill(0), missAt: {}, incoming: new Array(g.w * g.h).fill(0),
@@ -635,7 +648,8 @@ export function viewFor(m, seat) {
     },
     foe: {
       captain: foe.captain, power: foe.power, charge: foe.charge, need: powerNeed(m.rules, fpw), cool: foe.cool,
-      fleet: foe.ships.map((s) => ({ id: s.id, name: s.name, size: s.cells.length, sunk: s.sunk, spawned: s.spawned })),
+      fleet: foe.ships.map((s) => ({ id: s.id, name: s.name, size: s.cells.length, sunk: s.sunk, spawned: s.spawned, cells: s.sunk ? s.cells.map((c) => [...c]) : null })),
+      decoy: foe.decoy && foe.decoy.popped ? foe.decoy.cells.map((c) => [...c]) : null,
     },
     boss: m.boss ? { id: m.boss.id, tier: m.boss.tier, phase: m.boss.phase, pending: m.boss.pending ? { cells: m.boss.pending.cells.map((c) => [...c]), turns: m.boss.pending.turns } : null, next: m.boss.next, seat: m.boss.seat } : null,
   };

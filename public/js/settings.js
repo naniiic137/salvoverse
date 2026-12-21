@@ -1,0 +1,72 @@
+// Every setting in the game, with its choices and a plain description.
+// SETTINGS: for the whole game. MODE_RULES: the match rules, kept separately for
+// each mode (campaign, quick, hot-seat, online, gauntlet), so each can be set its own way.
+
+const T = (key, group, label, desc, def) => ({ key, group, label, desc, type: 'toggle', def });
+const CH = (key, group, label, desc, choices, def) => ({ key, group, label, desc, type: 'choice', choices, def });
+
+export const SETTINGS = [
+  T('sound', 'Sound', 'Sound', 'Little blips for shots, hits, splashes and powers.', true),
+  CH('volume', 'Sound', 'Volume', 'How loud the blips are.', [[25, 'Low'], [50, 'Medium'], [80, 'High'], [100, 'Full']], 50),
+  T('haptics', 'Sound', 'Vibration', 'A short buzz on hits (phones and controllers that can).', true),
+  CH('theme', 'Look', 'Theme', 'Dark, light, or follow the device.', [['auto', 'Device'], ['dark', 'Dark'], ['light', 'Light']], 'auto'),
+  CH('anim', 'Look', 'Animations', 'Full: every splash and blast. Less: short ones only. Off: no movement at all.', [['full', 'Full'], ['less', 'Less'], ['off', 'Off']], 'full'),
+  CH('animSpeed', 'Look', 'Animation speed', 'How fast blasts and splashes play.', [[0.6, 'Slow'], [1, 'Normal'], [1.6, 'Fast']], 1),
+  CH('markers', 'Look', 'Hit markers', 'Colour-blind safe uses shapes as well as colours (X for hits, dot for misses, ring for scans). Other styles unlock in the Gauntlet.', [['safe', 'Colour-blind safe'], ['classic', 'Classic'], ['flame', 'Flame'], ['star', 'Star'], ['anchor', 'Anchor'], ['gem', 'Gem'], ['leaf', 'Leaf'], ['bolt', 'Bolt'], ['heart', 'Heart']], 'safe'),
+  T('labels', 'Look', 'Grid labels', 'Letters and numbers round the grids (A1, B7...).', true),
+  T('bigText', 'Look', 'Bigger text', 'Makes all text a size bigger.', false),
+  T('backdrop', 'Look', 'Moving backdrop', 'The animated world behind the grids.', true),
+  T('confirm', 'Play', 'Confirm shots', 'First tap aims, second tap (or the Fire button) fires. Off: one tap fires.', true),
+  CH('aiSpeed', 'Play', 'Computer speed', 'How long the computer thinks between its shots.', [[900, 'Slow'], [500, 'Normal'], [220, 'Fast'], [0, 'Instant']], 500),
+  T('swipe', 'Controls', 'Swipe between grids', 'On phones: swipe left or right on the grid to switch between the enemy\'s waters and yours.', true),
+  T('autoSwitch', 'Controls', 'Show my fleet on their turn', 'On phones: switch to your own waters while the other side fires, then back.', true),
+  T('padVibe', 'Controls', 'Controller rumble', 'Controllers that can rumble do so on hits.', true),
+  T('hideScreen', 'Hot-seat', 'Hide screen between turns', 'Same-device games cover the screen between turns so nobody sees the other fleet.', true),
+  T('worldCaptainsOnly', 'Campaign', 'Only this world\'s captains', 'In the campaign, pick only from the captains of the world you are in. Off: any captain you have unlocked.', true),
+  T('unlockAll', 'Campaign', 'Unlock everything', 'Open every world and every captain right away, without playing the campaign.', false),
+  CH('campaignLevel', 'Campaign', 'Campaign difficulty', 'Make every computer captain a step easier or harder than planned.', [[-1, 'Easier'], [0, 'As planned'], [1, 'Harder']], 0),
+  CH('bossFrequency', 'Bosses', 'Boss fights', 'When a world ends in a boss fight in the campaign.', [['every', 'Every world'], ['every2', 'Every 2nd world'], ['last', 'Last world only'], ['off', 'Never']], 'every'),
+  T('bossScaling', 'Bosses', 'Bosses get harder', 'Each boss you beat raises the boss tier: smarter aim, more ships, more shots, faster healing.', true),
+  CH('bossStartTier', 'Bosses', 'Starting tier', 'The tier bosses start at (campaign and new Gauntlet runs).', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8'], [12, '12']], 1),
+  T('bossPhases', 'Bosses', 'Boss phases', 'At half damage a boss enters phase 2: one more shot a turn, and it may move a ship.', true),
+  T('bossWarn', 'Bosses', 'Show boss warnings', 'Show on your grid where a boss power will land, a turn before it fires.', true),
+];
+
+/** Match rules, for each mode on its own. modes: which modes show the rule. */
+export const MODES = ['campaign', 'quick', 'hotseat', 'online', 'gauntlet'];
+export const MODE_NAMES = { campaign: 'Campaign', quick: 'Quick match', hotseat: 'Same device', online: 'Online 1v1', gauntlet: 'Gauntlet' };
+const ALL = MODES;
+export const MODE_RULES = [
+  { ...CH('shots', 'Rules', 'Shots a turn', 'How many shots each side fires a turn. "Fleet": one for every ship you still have afloat (up to 5).', [[1, '1'], [2, '2'], [3, '3'], ['fleet', 'Fleet']], 1), modes: ALL },
+  { ...T('extra', 'Rules', 'Extra shot on a hit', 'A hit with a normal shot gives one more shot.', false), modes: ALL },
+  { ...T('powers', 'Rules', 'Captain powers', 'Captains can use their powers. Off: plain shots only.', true), modes: ALL },
+  { ...CH('charge', 'Rules', 'Power charge', 'How fast powers fill up. Charge comes from firing, landing hits and taking hits.', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], 'normal'), modes: ALL },
+  { ...T('touch', 'Rules', 'Ships may touch', 'Ships may sit side by side. Off: every ship needs a gap of water round it.', true), modes: ALL },
+  { ...T('hazards', 'Rules', 'World hazards', 'Currents, gravity wells and fog do their thing. Off: they are just scenery.', true), modes: ALL },
+  { ...CH('first', 'Rules', 'Who starts', 'Which side fires first.', [[0, 'You / player 1'], [1, 'Them / player 2'], ['random', 'Coin flip']], 0), modes: ALL },
+  { ...CH('ai', 'Opponent', 'Computer level', 'How sharp the computer captain is. Hard and Brutal work out where your ships can still be.', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['brutal', 'Brutal']], 'normal'), modes: ['quick'] },
+  { ...CH('fleet', 'Fleets', 'Fleet', 'Sail with the faction\'s own fleet, or the one you built in the fleet editor.', [['world', 'Faction fleet'], ['mine', 'My fleet']], 'world'), modes: ['quick', 'hotseat', 'online'] },
+];
+
+export const defaultSettings = () => Object.fromEntries(SETTINGS.map((d) => [d.key, d.def]));
+export const defaultRules = (mode) => Object.fromEntries(MODE_RULES.filter((d) => d.modes.includes(mode)).map((d) => [d.key, d.def]));
+
+const okValue = (d, v) => (d.type === 'toggle' ? typeof v === 'boolean' : d.choices.some(([c]) => c === v));
+/** Settings read back from storage, cleaned: unknown keys dropped, bad values back to the default. */
+export function cleanSettings(raw) {
+  const out = defaultSettings();
+  if (raw && typeof raw === 'object') for (const d of SETTINGS) if (okValue(d, raw[d.key])) out[d.key] = raw[d.key];
+  return out;
+}
+export function cleanModeRules(mode, raw) {
+  const out = defaultRules(mode);
+  if (raw && typeof raw === 'object') for (const d of MODE_RULES) if (d.modes.includes(mode) && okValue(d, raw[d.key])) out[d.key] = raw[d.key];
+  return out;
+}
+/** The choice after this one (the settings screen steps through choices with one button). */
+export function nextChoice(d, v, dir = 1) {
+  if (d.type === 'toggle') return !v;
+  const i = d.choices.findIndex(([c]) => c === v);
+  return d.choices[(i + dir + d.choices.length) % d.choices.length][0];
+}
+export const choiceLabel = (d, v) => (d.type === 'toggle' ? (v ? 'On' : 'Off') : (d.choices.find(([c]) => c === v) || d.choices[0])[1]);

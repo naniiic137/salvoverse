@@ -1,0 +1,217 @@
+// One grid on screen: a canvas that draws a world's waters (yours or the enemy's)
+// with ships, markers, aim previews and little blast/splash animations, and turns
+// taps, mouse moves and swipes into cell numbers.
+
+import { K, makeGrid, charAt, isOpen } from './rules.js';
+import { worldById } from './data/worlds.js';
+import { shipById } from './data/ships.js';
+import { drawShip, shade, mix } from './sprites.js';
+
+const LETTERS = 'ABCDEFGHIJKLMNOP';
+
+export function createBoard(canvas, { onCell, onHover, onSwipe } = {}) {
+  const ctx = canvas.getContext('2d');
+  const st = { world: null, g: null, cs: 20, ox: 0, oy: 0, lab: 0, cssW: 0, cssH: 0, dpr: 1, effects: [], cursor: null, down: null };
+
+  /** Fits the canvas to its box (call when the layout changes). */
+  function fit(world, labels) {
+    st.world = world; st.g = makeGrid(world);
+    const box = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(3, globalThis.devicePixelRatio || 1);
+    const lab = labels ? 1 : 0;
+    const cols = st.g.w + lab * 0.9, rows = st.g.h + lab * 0.9;
+    const cssCell = Math.max(14, Math.floor(Math.min(box.width / cols, box.height / rows)));
+    const cs = Math.floor(cssCell * dpr);
+    st.cs = cs; st.dpr = dpr; st.lab = lab ? Math.floor(cs * 0.9) : 0;
+    const W = st.lab + cs * st.g.w, H = st.lab + cs * st.g.h;
+    canvas.width = W; canvas.height = H;
+    canvas.style.width = `${W / dpr}px`; canvas.style.height = `${H / dpr}px`;
+    st.ox = st.lab; st.oy = st.lab;
+  }
+
+  function cellAt(ev) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) * st.dpr - st.ox) / st.cs, y = ((ev.clientY - r.top) * st.dpr - st.oy) / st.cs;
+    if (!st.g || x < 0 || y < 0 || x >= st.g.w || y >= st.g.h) return null;
+    return [Math.floor(x), Math.floor(y)];
+  }
+  canvas.addEventListener('pointerdown', (e) => { st.down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { const c = cellAt(e); onHover?.(c); } });
+  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') onHover?.(null); });
+  canvas.addEventListener('pointerup', (e) => {
+    const d = st.down; st.down = null;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, dt = performance.now() - d.t;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 600 && onSwipe) { onSwipe(dx < 0 ? 1 : -1); return; }
+    if (Math.hypot(dx, dy) > 18) return;
+    const c = cellAt(e);
+    if (c) onCell?.(c[0], c[1], e);
+  });
+  canvas.addEventListener('pointercancel', () => { st.down = null; });
+
+  /** A blast, splash or other short animation on a cell. kind: hit, miss, sunk, dent, deflect, reveal, heal, warn, pop, mine. */
+  function effect(kind, x, y, dur = 700) { st.effects.push({ kind, x, y, at: performance.now(), dur }); }
+  const busy = () => st.effects.length > 0;
+
+  /**
+   * Draws it all. o: { side: 'foe' | 'me', view, t, aim: [[x, y]], aimOk, cursor, markers, labels, warn: [[x, y]],
+   * placing: { ships: [{ id, cells, ok }] }, anim ('full' | 'less' | 'off'), speed, dim }.
+   */
+  function draw(o) {
+    if (!st.g) return;
+    const { g, cs, ox, oy } = st, w = st.world, p = w.pal, t = o.t || 0, now = performance.now();
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const u = Math.max(1, Math.floor(cs / 10));
+    // labels
+    if (st.lab) {
+      const light = globalThis.document?.documentElement?.dataset?.theme === 'light';
+      ctx.fillStyle = light ? shade(p.grid, -0.2) : o.dim ? shade(p.line, -0.3) : p.line;
+      ctx.font = `${Math.floor(st.lab * 0.62)}px Silkscreen, monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let x = 0; x < g.w; x++) ctx.fillText(LETTERS[x], ox + x * cs + cs / 2, st.lab / 2);
+      for (let y = 0; y < g.h; y++) ctx.fillText(String(y + 1), st.lab / 2, oy + y * cs + cs / 2);
+    }
+    // water / space tiles
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      const ch = charAt(g, x, y), X = ox + x * cs, Y = oy + y * cs;
+      if (ch === '_') {
+        // not part of the grid: the world's own dark, with a faint dot pattern so it never looks like water
+        ctx.fillStyle = shade(p.bg, -0.25); ctx.fillRect(X, Y, cs, cs);
+        ctx.fillStyle = shade(p.bg, 0.12);
+        for (let k = 0; k < 4; k++) ctx.fillRect(X + ((k * 3 + 1) % 4) * (cs / 4) + u, Y + k * (cs / 4) + u, u, u);
+        continue;
+      }
+      const base = (x + y) % 2 ? p.grid : shade(p.grid, -0.08);
+      ctx.fillStyle = base; ctx.fillRect(X, Y, cs, cs);
+      ctx.fillStyle = shade(p.grid, 0.12); ctx.fillRect(X, Y, cs, Math.max(1, u / 2)); ctx.fillRect(X, Y, Math.max(1, u / 2), cs);
+      if (ch === '#') {
+        const rock = w.kind === 'space' ? '#6a6070' : '#7a6a58';
+        ctx.fillStyle = shade(rock, -0.25); ctx.fillRect(X + 2 * u, Y + 3 * u, cs - 4 * u, cs - 5 * u);
+        ctx.fillStyle = rock; ctx.fillRect(X + 3 * u, Y + 2 * u, cs - 6 * u, cs - 6 * u);
+        ctx.fillStyle = shade(rock, 0.25); ctx.fillRect(X + 3 * u, Y + 2 * u, cs - 8 * u, u);
+        if (w.kind === 'sea') { ctx.fillStyle = shade(p.grid, 0.3); ctx.fillRect(X + u, Y + cs - 3 * u, cs - 2 * u, u); }
+      } else if (ch === 'O') {
+        const a = t / 400;
+        ctx.fillStyle = '#05030a'; ctx.fillRect(X + u, Y + u, cs - 2 * u, cs - 2 * u);
+        for (let k = 0; k < 6; k++) { const ang = a + k; ctx.fillStyle = k % 2 ? p.line : p.glow; ctx.fillRect(Math.round(X + cs / 2 + Math.cos(ang) * cs * 0.32 - u / 2), Math.round(Y + cs / 2 + Math.sin(ang) * cs * 0.32 - u / 2), u, u); }
+      } else if ('<>^v'.includes(ch)) {
+        const off = Math.floor((t / 120) % 4) * u * (ch === '<' || ch === '^' ? -1 : 1);
+        ctx.fillStyle = shade(p.line, -0.2);
+        const hor = ch === '<' || ch === '>';
+        for (let k = 0; k < 2; k++) {
+          const cx = X + cs / 2 + (hor ? off + (k - 0.5) * cs * 0.45 : 0), cy = Y + cs / 2 + (hor ? 0 : off + (k - 0.5) * cs * 0.45);
+          const dx = ch === '>' ? 1 : ch === '<' ? -1 : 0, dy = ch === 'v' ? 1 : ch === '^' ? -1 : 0;
+          for (let s = 0; s < 3; s++) ctx.fillRect(Math.round(cx + dx * s * u - u / 2 - dy * s * u * 0), Math.round(cy + dy * s * u - u / 2), u, u);
+          ctx.fillRect(Math.round(cx + dx * 2 * u - dy * u - u / 2), Math.round(cy + dy * 2 * u - dx * u - u / 2), u, u);
+          ctx.fillRect(Math.round(cx + dx * 2 * u + dy * u - u / 2), Math.round(cy + dy * 2 * u + dx * u - u / 2), u, u);
+        }
+      }
+    }
+    const v = o.view;
+    const markerAt = (x, y, k) => drawMarker(ctx, ox + x * cs, oy + y * cs, cs, u, k, o.markers, p, t);
+    if (o.side === 'me' && v) {
+      v.me.ships.forEach((s) => {
+        const ship = shipById(s.id);
+        drawShip(ctx, ship, s.cells, cs, ox, oy, { hp: s.hp, max: s.max, alpha: s.cloaked ? 0.45 : s.sunk ? 0.55 : 1, t, gw: g.w, gh: g.h, wrap: g.wrap });
+      });
+      if (v.me.decoy && !v.me.decoy.popped) drawShip(ctx, { look: 'glass', hue: 200 }, v.me.decoy.cells, cs, ox, oy, { alpha: 0.5, t, gw: g.w, gh: g.h, wrap: g.wrap });
+      for (const [x, y] of v.me.mines) { const X = ox + x * cs, Y = oy + y * cs; ctx.fillStyle = '#2a2a2a'; ctx.fillRect(X + cs * 0.35, Y + cs * 0.35, cs * 0.3, cs * 0.3); ctx.fillStyle = '#ff4a4a'; ctx.fillRect(X + cs * 0.45, Y + cs * 0.3, u, u); }
+      v.me.incoming.forEach((k, i) => { if (k) markerAt(i % g.w, Math.floor(i / g.w), k === K.HIT || k === K.SUNK ? K.HIT : k); });
+    }
+    if (o.placing) for (const s of o.placing.ships) drawShip(ctx, shipById(s.id), s.cells, cs, ox, oy, { alpha: s.ghost ? (s.ok ? 0.7 : 0.35) : 1, t, gw: g.w, gh: g.h, wrap: g.wrap });
+    if (o.side === 'foe' && v) {
+      for (const f of v.foe.fleet) if (f.sunk && f.cells) drawShip(ctx, shipById(f.id), f.cells, cs, ox, oy, { alpha: 0.5, t, gw: g.w, gh: g.h, wrap: g.wrap, hp: f.cells.map(() => 0), max: f.cells.map(() => 1) });
+      v.me.board.forEach((k, i) => { if (k) markerAt(i % g.w, Math.floor(i / g.w), k); });
+      for (const n of v.me.notes || []) {
+        const X = n.axis === 'row' ? ox + g.w * cs - cs * 0.42 : ox + n.i * cs + cs * 0.58, Y = n.axis === 'row' ? oy + n.i * cs : oy + g.h * cs - cs * 0.42;
+        ctx.fillStyle = '#ffd166'; ctx.fillRect(X, Y, cs * 0.42, cs * 0.42);
+        ctx.fillStyle = '#2a1a05'; ctx.font = `${Math.floor(cs * 0.34)}px Silkscreen, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(n.n), X + cs * 0.21, Y + cs * 0.23);
+      }
+    }
+    // boss warning
+    if (o.warn) for (const [x, y] of o.warn) {
+      const pulse = Math.floor(t / 250) % 2;
+      ctx.strokeStyle = pulse ? '#ff4a4a' : '#ffd166'; ctx.lineWidth = Math.max(2, u);
+      ctx.strokeRect(ox + x * cs + u, oy + y * cs + u, cs - 2 * u, cs - 2 * u);
+      ctx.fillStyle = 'rgba(255,74,74,0.18)'; ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
+    }
+    // aim preview and cursor
+    if (o.aim) for (const [x, y] of o.aim) {
+      ctx.fillStyle = o.aimOk === false ? 'rgba(255,90,90,0.28)' : 'rgba(255,240,160,0.30)';
+      ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
+    }
+    if (o.cursor && isOpenOrAny(g, o.cursor)) {
+      const [x, y] = o.cursor, X = ox + x * cs, Y = oy + y * cs, L = Math.max(3 * u, cs / 4);
+      ctx.fillStyle = o.aimOk === false ? '#ff6a6a' : '#fff4b0';
+      for (const [cx, cy, sx, sy] of [[X, Y, 1, 1], [X + cs, Y, -1, 1], [X, Y + cs, 1, -1], [X + cs, Y + cs, -1, -1]]) {
+        ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - u, L, u); ctx.fillRect(sx > 0 ? cx : cx - u, sy > 0 ? cy : cy - L, u, L);
+      }
+    }
+    // short animations
+    const speed = o.speed || 1;
+    st.effects = st.effects.filter((e) => now - e.at < e.dur / speed);
+    if (o.anim !== 'off') for (const e of st.effects) drawEffect(ctx, e, (now - e.at) / (e.dur / speed), ox + e.x * cs, oy + e.y * cs, cs, u, p);
+    else st.effects = [];
+    if (o.dim) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(ox, oy, g.w * cs, g.h * cs); }
+  }
+  return { fit, draw, effect, busy, get grid() { return st.g; }, get cellPx() { return st.cs / st.dpr; } };
+}
+const isOpenOrAny = (g, [x, y]) => x >= 0 && y >= 0 && x < g.w && y < g.h;
+
+/** One marker on a cell, in the chosen style. Colour-blind safe uses shapes: X hit, dot miss, ring scan, shield bounce. */
+function drawMarker(ctx, X, Y, cs, u, k, style, p, t) {
+  const c = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(X + x), Math.round(Y + y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
+  const mid = cs / 2;
+  const hitCol = style === 'flame' ? '#ff8a3d' : style === 'gem' ? '#ff5ab0' : style === 'leaf' ? '#7ad84a' : style === 'bolt' ? '#ffe04f' : style === 'heart' ? '#ff5a7a' : '#ff4a3a';
+  switch (k) {
+    case K.MISS: c(mid - 1.5 * u, mid - 1.5 * u, 3 * u, 3 * u, shade(p.line, 0.25)); if (style === 'classic') c(mid - u, mid - u, 2 * u, 2 * u, '#ffffff'); break;
+    case K.FADED: c(mid - u, mid - u, 2 * u, 2 * u, 'rgba(255,255,255,0.22)'); break;
+    case K.SEEN_EMPTY: c(mid - u, mid - u, 2 * u, 2 * u, 'rgba(255,255,255,0.45)'); break;
+    case K.HIT: case K.SUNK: {
+      if (k === K.SUNK) c(u, u, cs - 2 * u, cs - 2 * u, 'rgba(20,10,10,0.35)');
+      if (style === 'star') { c(mid - u, 2 * u, 2 * u, cs - 4 * u, hitCol); c(2 * u, mid - u, cs - 4 * u, 2 * u, hitCol); c(mid - 2 * u, mid - 2 * u, 4 * u, 4 * u, '#ffe08a'); break; }
+      if (style === 'flame') { const f = Math.floor(t / 150) % 2; c(mid - 2 * u, mid - u, 4 * u, 4 * u, '#ff6a2a'); c(mid - u, mid - 3 * u - f * u, 2 * u, 3 * u, '#ffd23f'); break; }
+      if (style === 'anchor') { c(mid - u / 2, 2 * u, u, cs - 4 * u, hitCol); c(mid - 3 * u, cs - 4 * u, 6 * u, u, hitCol); c(mid - 2 * u, 3 * u, 4 * u, u, hitCol); break; }
+      if (style === 'gem' || style === 'heart' || style === 'leaf' || style === 'bolt') { c(mid - 3 * u, mid - u, 6 * u, 2 * u, hitCol); c(mid - 2 * u, mid - 2 * u, 4 * u, 4 * u, hitCol); c(mid - u, mid + u, 2 * u, 2 * u, hitCol); c(mid - u, mid - 2 * u, u, u, '#ffffff'); break; }
+      for (let s = -2; s <= 2; s++) { c(mid + s * u * 1.2 - u, mid + s * u * 1.2 - u, 2 * u, 2 * u, hitCol); c(mid + s * u * 1.2 - u, mid - s * u * 1.2 - u, 2 * u, 2 * u, hitCol); }
+      if (style !== 'safe') c(mid - u, mid - u, 2 * u, 2 * u, '#ffe08a');
+      break;
+    }
+    case K.SEEN_SHIP: ctx.strokeStyle = '#ffd166'; ctx.lineWidth = u; ctx.strokeRect(X + 2.5 * u, Y + 2.5 * u, cs - 5 * u, cs - 5 * u); c(mid - u / 2, mid - u / 2, u, u, '#ffd166'); break;
+    case K.DEFLECT: c(2 * u, 2 * u, cs - 4 * u, u, '#9fd8ff'); c(2 * u, 2 * u, u, cs / 2, '#9fd8ff'); c(cs - 3 * u, 2 * u, u, cs / 2, '#9fd8ff'); c(mid - u, cs / 2 + 2 * u, 2 * u, u, '#9fd8ff'); break;
+    case K.DECOY: c(mid - 2 * u, mid - 2 * u, 4 * u, 4 * u, 'rgba(220,220,255,0.55)'); c(mid - 3 * u, mid - u, u, u, 'rgba(220,220,255,0.55)'); c(mid + 2 * u, mid, u, u, 'rgba(220,220,255,0.55)'); break;
+    case K.DENT: c(mid - 2 * u, mid - u, 4 * u, u, '#ffb84f'); c(mid - u, mid - 2 * u, u, 4 * u, '#ffb84f'); c(mid + u, mid + u, u, u, '#ffb84f'); break;
+    case K.HEALED: c(mid - u / 2 - u, mid - 3 * u, 2 * u, 6 * u, '#5ef2a0'); c(mid - 3 * u, mid - u, 6 * u, 2 * u, '#5ef2a0'); break;
+    default: break;
+  }
+}
+
+function drawEffect(ctx, e, f, X, Y, cs, u, p) {
+  const mid = cs / 2;
+  const sq = (x, y, s, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(X + mid + x - s / 2), Math.round(Y + mid + y - s / 2), Math.max(1, Math.round(s)), Math.max(1, Math.round(s))); };
+  switch (e.kind) {
+    case 'hit': case 'sunk': case 'mine': {
+      const r = f * cs * (e.kind === 'sunk' ? 1.1 : 0.7);
+      for (let k = 0; k < 10; k++) { const a = k * 0.63 + e.x; sq(Math.cos(a) * r, Math.sin(a) * r, (1 - f) * 3 * u + u, k % 2 ? '#ffd23f' : '#ff6a2a'); }
+      if (f < 0.35) sq(0, 0, cs * (0.4 + f), '#fff4c0');
+      if (e.kind === 'sunk') for (let k = 0; k < 6; k++) sq((k - 2.5) * 2 * u, -f * cs * 0.8 - k * u, 2 * u, 'rgba(60,50,50,0.7)');
+      break;
+    }
+    case 'miss': {
+      const r = f * cs * 0.55;
+      ctx.strokeStyle = `rgba(255,255,255,${1 - f})`; ctx.lineWidth = u;
+      ctx.strokeRect(X + mid - r, Y + mid - r, r * 2, r * 2);
+      if (f < 0.5) { sq(0, -f * cs * 0.6, 2 * u, p.glow); sq(-2 * u, -f * cs * 0.4, u, p.glow); sq(2 * u, -f * cs * 0.4, u, p.glow); }
+      break;
+    }
+    case 'dent': case 'deflect': sq(0, 0, (1 - f) * cs * 0.6, e.kind === 'dent' ? '#ffb84f' : '#9fd8ff'); break;
+    case 'reveal': ctx.fillStyle = `rgba(255,209,102,${0.5 * (1 - f)})`; ctx.fillRect(X, Y, cs, cs); break;
+    case 'heal': sq(0, -f * cs * 0.3, 3 * u, '#5ef2a0'); break;
+    case 'pop': for (let k = 0; k < 6; k++) sq(Math.cos(k) * f * cs * 0.5, Math.sin(k) * f * cs * 0.5, 2 * u, 'rgba(220,220,255,0.8)'); break;
+    case 'fire': sq(0, 0, f * cs * 0.3 + u, '#ffffff'); break;
+    default: break;
+  }
+  void mix; void isOpen;
+}
