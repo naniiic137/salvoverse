@@ -8,8 +8,8 @@
 // Nothing personal is kept: no addresses, no accounts, only an optional short
 // nickname, and the room is wiped when it has been empty for a while.
 
-import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, openCount, isOpen, canFireAt } from '../../public/js/rules.js';
-import { worldById } from '../../public/js/data/worlds.js';
+import { cleanRules, checkFleet, createMatch, act, viewFor, eventsFor, makeGrid, fleetFor, isOpen, canFireAt, shapeFleet, fleetRoom } from '../../public/js/rules.js';
+import { worldById, sizedId } from '../../public/js/data/worlds.js';
 import { captainById } from '../../public/js/data/captains.js';
 import { FLEET_SHIPS, shipById } from '../../public/js/data/ships.js';
 
@@ -65,7 +65,7 @@ export function parse(raw) {
   switch (m.t) {
     case 'hi': return { ok: true, msg: { t: 'hi', nick: cleanNick(m.nick) } };
     case 'set': {
-      if (typeof m.world !== 'string' || !worldById(m.world)) return bad;
+      if (typeof m.world !== 'string' || !worldById(m.world) || worldById(m.world).base) return bad;
       const fleet = cleanFleet(m.fleet);
       if (fleet === undefined) return bad;
       return { ok: true, msg: { t: 'set', world: m.world, rules: cleanRules(m.rules || {}), fleet } };
@@ -222,11 +222,21 @@ export function nextAlarm(room) {
 }
 export const ended = (room, now) => !anyoneHere(room) && !!room.emptySince && now - room.emptySince >= EMPTY_MS;
 
-/** A host's custom fleet must fit the world (at most 35% of its open water). */
-function fleetFitsWorld(fleet, worldId) {
-  if (!fleet) return true;
-  const total = fleet.reduce((a, id) => a + (shipById(id)?.size || 0), 0);
-  return total <= Math.floor(openCount(makeGrid(worldById(worldId))) * 0.35);
+/** The grid a room's match is played on: its world at the rules' grid size. */
+const roomGrid = (worldId, rules) => makeGrid(worldById(sizedId(worldId, rules.size)));
+/** A seat's fleet under the room's rules: the captain's (or the host's own list), cut to the rules and the grid (shapeFleet). */
+const roomFleet = (room, captain, seat) => shapeFleet(fleetFor(room.world, captain, seat, room.fleet), room.rules, roomGrid(room.world, room.rules));
+/**
+ * Can these settings make a match? A host's custom fleet must fit (at most 35% of the open water), and the
+ * fleet rules must leave at least one ship. → null when fine, or the reason (sent back to the host).
+ */
+function setupProblem(fleet, worldId, rules) {
+  const g = roomGrid(worldId, rules);
+  if (fleet && fleet.reduce((a, id) => a + (shipById(id)?.size || 0), 0) > fleetRoom(g)) return 'fleet too big for this world';
+  const w = worldById(worldId);
+  const lists = fleet ? [fleet] : w.factions.map((f) => f.fleet);
+  if (lists.some((l) => !shapeFleet(l, rules, g).length)) return 'these fleet rules leave no ship that fits: allow bigger or odd-shaped ships';
+  return null;
 }
 
 /** A checked message from seat. → { out: [{ to, msg }], save }. makeSeed() deals the match's random seed. */
@@ -238,7 +248,7 @@ export function message(room, seat, msg, now, makeSeed) {
     case 'hi': me.nick = msg.nick; return { out: toAll(room), save: true };
     case 'set':
       if (room.host !== seat || (room.phase !== 'lobby' && room.phase !== 'over')) return none;
-      if (!fleetFitsWorld(msg.fleet, msg.world)) return { out: [{ to: seat, msg: { t: 'nope', why: 'fleet too big for this world' } }], save: false };
+      { const why = setupProblem(msg.fleet, msg.world, msg.rules); if (why) return { out: [{ to: seat, msg: { t: 'nope', why } }], save: false }; }
       room.world = msg.world; room.rules = msg.rules; room.fleet = msg.fleet;
       for (const s of room.seats) if (s) s.ready = false;
       return { out: toAll(room), save: true };
@@ -253,13 +263,13 @@ export function message(room, seat, msg, now, makeSeed) {
     }
     case 'fleet': {
       if (room.phase !== 'setup') return none;
-      const fleet = fleetFor(room.world, msg.captain, seat, room.fleet);
-      const chk = checkFleet(makeGrid(worldById(room.world)), fleet, msg.places, room.rules.touch);
+      const fleet = roomFleet(room, msg.captain, seat);
+      const chk = checkFleet(roomGrid(room.world, room.rules), fleet, msg.places, room.rules.touch);
       if (!chk.ok) return { out: [{ to: seat, msg: { t: 'nope', why: `fleet: ${chk.why}` } }], save: false };
       me.setup = { captain: msg.captain, places: msg.places, fleet };
       if (them?.setup) {
         const seats = [room.seats[0].setup, room.seats[1].setup];
-        room.match = createMatch({ world: room.world, fleets: seats.map((x) => x.fleet), captains: seats.map((x) => x.captain), places: seats.map((x) => x.places), rules: room.rules, seed: makeSeed() });
+        room.match = createMatch({ world: sizedId(room.world, room.rules.size), fleets: seats.map((x) => x.fleet), captains: seats.map((x) => x.captain), places: seats.map((x) => x.places), rules: room.rules, seed: makeSeed() });
         room.phase = 'battle';
         armTimer(room, now);
         return { out: toAll(room).concat(statesAll(room, [], now)), save: true };

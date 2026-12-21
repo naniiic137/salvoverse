@@ -339,3 +339,28 @@ test('online turn timer: checked by the server, a random shot when time runs out
   assert.equal(R.nextAlarm(plain), null);
   assert.deepEqual(R.expire(plain, 10 ** 9), []);
 });
+
+test('full control online: grid size, fleet cuts and powers come from the host\'s rules; impossible fleets are refused with a reason', () => {
+  const room = R.newRoom('ABCDE', 0);
+  R.join(room, '', 0, makeId, 'Ann'); R.join(room, '', 0, makeId, 'Bob');
+  // a sized world id is not a world the host may send (the size is a rule)
+  assert.equal(R.parse(JSON.stringify({ t: 'set', world: 'brinewake@12', rules: {}, fleet: null })).ok, false);
+  // a 2-cell cap with no odd shapes on a world with no such ship: refused, with a plain reason
+  const no = R.message(room, 0, { t: 'set', world: 'brinewake', rules: { maxSize: 2, odd: false }, fleet: ['saltjaw'] }, 0, seed);
+  assert.match(msgsTo(no.out, 0, 'nope')[0].why, /leave no ship/);
+  R.message(room, 0, R.parse(JSON.stringify({ t: 'set', world: 'brinewake', rules: { shots: 1, size: 12, ships: 3, pow0: 'warpshot', pow1: 'random' }, fleet: null })).msg, 0, seed);
+  R.message(room, 0, { t: 'ready', on: true }, 0, seed); R.message(room, 1, { t: 'ready', on: true }, 0, seed);
+  // three ships on a 12×12 grid: the full guild fleet's places are refused, its first three are taken
+  const three = PLACES.slice(0, 3);
+  assert.equal(msgsTo(R.message(room, 0, { t: 'fleet', captain: 'ottoline', places: PLACES }, 0, seed).out, 0, 'nope').length, 1);
+  R.message(room, 0, { t: 'fleet', captain: 'ottoline', places: three }, 0, seed);
+  R.message(room, 1, { t: 'fleet', captain: 'hollis', places: three }, 0, seed);
+  assert.equal(room.phase, 'battle');
+  assert.equal(room.match.w, 12); assert.equal(room.match.world, 'brinewake@12');
+  assert.equal(room.match.players[0].ships.length, 3);
+  assert.equal(room.match.players[0].power, 'warpshot');
+  assert.ok(room.match.players[1].power, 'a random power was dealt');
+  // the guest can't change them
+  assert.deepEqual(R.message(room, 1, { t: 'set', world: 'orbit', rules: { size: 8 }, fleet: null }, 0, seed).out, []);
+  assert.equal(room.rules.size, 12);
+});

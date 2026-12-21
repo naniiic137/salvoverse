@@ -376,3 +376,28 @@ test('final boards exist only once the match is over, with every ship, mine and 
   assert.ok(f[0].incoming.some((k) => k === K.MISS), 'their misses on my waters are kept');
   assert.deepEqual(R.viewFor(m, 1).final, f, 'both sides see the same final boards');
 });
+
+test('full control: sized worlds, fleet cuts, per-side powers, hazards one by one', async () => {
+  const { worldById, sizedId } = await import('../public/js/data/worlds.js');
+  const w = worldById(sizedId('wellspring', 14));
+  assert.equal(w.grid.length, 14); assert.equal(w.grid[0].length, 14); assert.equal(w.base, 'wellspring');
+  assert.equal(w.grid.join('').split('O').length - 1, worldById('wellspring').grid.join('').split('O').length - 1, 'wells stay single cells');
+  assert.equal(sizedId('brinewake', 8), 'brinewake', 'the own size is the world itself');
+  assert.equal(worldById('brinewake@9'), null);
+  const g = R.makeGrid(worldById('brinewake'));
+  assert.deepEqual(R.shapeFleet(FLEET, { ships: 2 }, g), FLEET.slice(0, 2));
+  assert.ok(R.shapeFleet(FLEET, { maxSize: 2 }, g).every((id) => ['reedskiff', 'gulldinghy', 'bobber'].includes(id)));
+  assert.ok(R.shapeFleet(['netjunk', 'lanternketch'], { odd: false }, g).every((id) => id !== 'netjunk'), 'the L-shaped junk goes');
+  // never more than the grid can hold: the biggest go first
+  const huge = ['lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch', 'lanternketch'];
+  assert.ok(R.shapeFleet(huge, {}, g).length * 4 <= R.fleetRoom(g));
+  // powers per side
+  const m = smallMatch({ rules: { pow0: 'warpshot', pow1: 'random' } });
+  assert.equal(m.players[0].power, 'warpshot');
+  assert.ok(R.PICKABLE_POWERS.includes(m.players[1].power));
+  assert.equal(R.cleanRules({ pow0: 'b_broadside' }).pow0, 'own', 'boss powers are not on the list');
+  // hazards one by one: currents off, wells still on
+  const d = R.createMatch({ world: 'tidewrack', fleets: [['reedskiff'], ['reedskiff']], captains: [null, null], places: [[{ x: 0, y: 0, r: 0, f: 0 }], [{ x: 0, y: 0, r: 0, f: 0 }]], rules: { currents: false }, seed: 3 });
+  const gt = R.gridOf(d);
+  for (let y = 0; y < gt.h; y++) for (let x = 0; x < gt.w; x++) if ('<>^v'.includes(gt.ch[y * gt.w + x])) assert.deepEqual(R.bend(d, x, y), [x, y]);
+});

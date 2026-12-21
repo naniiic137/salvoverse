@@ -1,12 +1,12 @@
 // Salvoverse: the screens and how they connect. The rules are in rules.js, the
 // computer captains in ai.js, the art in sprites.js, one grid on screen in board.js.
 
-import { WORLDS, worldById, LEVELS } from './data/worlds.js';
+import { WORLDS, worldById, sizedId, LEVELS } from './data/worlds.js';
 import { CAPTAINS, captainById, captainsOf } from './data/captains.js';
 import { SHIPS, FLEET_SHIPS, shipById } from './data/ships.js';
 import { powerById } from './data/powers.js';
 import { BOSSES, BOSS_BY_WORLD, bossById } from './data/bosses.js';
-import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, finalBoards, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform } from './rules.js';
+import { K, makeGrid, makeRng, autoPlace, checkFleet, placeCells, createMatch, act, viewFor, finalBoards, patternAt, canFireAt, idx, isOpen, fleetFor, openCount, transform, shapeFleet } from './rules.js';
 import { aiNext, aiPlace, recordShots, chooseShot } from './ai.js';
 import { createAimThrottle, createRemoteAim } from './aim.js';
 /** Where you shoot, game after game (this session only): the hard and brutal bots learn to hide elsewhere. */
@@ -522,6 +522,14 @@ function gauntletNext() {
 // =====================================================================
 // Quick match / same device: world and rules
 // =====================================================================
+/** The world a match is played on: w's layout at the rules' grid size (rules.size; the same world when 'world'). */
+const matchWorld = (w, rules) => worldById(sizedId(w.base || w.id, rules?.size)) || w;
+/** The base fleet list the rules ask for: my own (fleet editor), another world's for both sides, or null (the captain's faction). */
+const fleetChoice = (rules, seat) => (rules.fleet === 'mine' ? P.fleet : worldById(rules.fleet) ? worldById(rules.fleet).factions[seat ? worldById(rules.fleet).factions.length - 1 : 0].fleet : null);
+/** A side's fleet for a match on world mw (from matchWorld): the chosen fleet cut to the rules and the grid (shapeFleet). */
+const matchFleet = (mw, cap, seat, rules) => shapeFleet(fleetFor(mw.base || mw.id, cap, seat, fleetChoice(rules, seat)), rules, makeGrid(mw));
+/** The scenery behind the grids: another world's when the rules pick one. */
+const sceneOf = (world, rules) => (rules?.scene && rules.scene !== 'world' && worldById(rules.scene)) || world;
 /** What the setup screens (setup.js) need from here. */
 const setupApi = () => ({ capSprite, bossSprite, head });
 /** Saves a mode's rules (and anything else kept with them, like its world and captains). */
@@ -568,7 +576,8 @@ function setupScreen(mode) {
   const strip = worldStrip({ selected: w.id, onPick: (x) => { w = x; cur.world = x; sfx.move(); fixCaps(); keep(); paintStage(); } });
   const go = () => {
     keep();
-    if (rules.fleet === 'mine' && (!P.fleet.length || !fleetFits(P.fleet, openCount(makeGrid(w))))) { toast(P.fleet.length ? 'Your fleet is too big for this world: trim it in the fleet editor.' : 'Your fleet is empty: build it in the fleet editor first.'); return; }
+    if (rules.fleet === 'mine' && (!P.fleet.length || !fleetFits(P.fleet, openCount(makeGrid(matchWorld(w, rules)))))) { toast(P.fleet.length ? 'Your fleet is too big for this world: trim it in the fleet editor.' : 'Your fleet is empty: build it in the fleet editor first.'); return; }
+    if (!matchFleet(matchWorld(w, rules), me, 0, rules).length) { toast('These fleet rules leave no ship that fits: allow bigger or odd-shaped ships.'); return; }
     if (mode === 'quick') quickFlow(w, rules, me, foe); else hotseatFlow(w, rules, [me, foe]);
   };
   const sail = btn(h('span.lab2', {}, icon('ship'), 'Set sail'), go, 'gold go');
@@ -584,26 +593,26 @@ function setupScreen(mode) {
 
 function quickFlow(w, rules, cap = null, foe = 'random') {
   if (!cap || !captainById(cap)) { setupScreen('quick'); return; }
-  const fleet = fleetFor(w.id, cap, 0, rules.fleet === 'mine' ? P.fleet : null);
-  placeScreen({ world: w, fleet, rules, captain: cap, title: 'Place your fleet', onBack: () => setupScreen('quick'), onDone: (places) => {
+  const mw = matchWorld(w, rules), fleet = matchFleet(mw, cap, 0, rules);
+  placeScreen({ world: mw, fleet, rules, captain: cap, title: 'Place your fleet', onBack: () => setupScreen('quick'), onDone: (places) => {
     const rival = foe && foe !== 'random' && captainById(foe) ? foe : rivalFor(w.id, cap);
-    startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: rules.ai, fleet: fleetFor(w.id, rival, 1, rules.fleet === 'mine' ? P.fleet : null) }],
+    startLocal({ mode: 'quick', world: mw, rules, seats: [{ kind: 'human', captain: cap, fleet, places }, { kind: 'ai', captain: rival, level: rules.ai, fleet: matchFleet(mw, rival, 1, rules) }],
       onEnd: quickEnd(w, rules, cap, rival, foe), resume: { kind: 'quick', cap, rival } });
   } });
 }
 
 function hotseatFlow(w, rules, caps = null) {
   if (!caps || !caps.every((c) => captainById(c))) { setupScreen('hotseat'); return; }
-  const seats = [];
+  const seats = [], mw = matchWorld(w, rules);
   const place = (s) => {
-    const cap = caps[s], fleet = fleetFor(w.id, cap, s, rules.fleet === 'mine' ? P.fleet : null);
-    placeScreen({ world: w, fleet, rules, captain: cap, title: `Player ${s + 1}: place your fleet`, onBack: () => setupScreen('hotseat'), onDone: (places) => {
+    const cap = caps[s], fleet = matchFleet(mw, cap, s, rules);
+    placeScreen({ world: mw, fleet, rules, captain: cap, title: `Player ${s + 1}: place your fleet`, onBack: () => setupScreen('hotseat'), onDone: (places) => {
       seats[s] = { kind: 'human', captain: cap, fleet, places };
       if (s === 0) hideScreen('Pass the device to player 2', 'Player 1, look away!', () => place(1));
       else {
         // the coin is flipped here, so the hide screen can say who fires first
         const first = rules.first === 'random' ? (rng() < 0.5 ? 0 : 1) : rules.first;
-        hideScreen(`Pass the device to player ${first + 1}`, `Player ${first + 1} fires first. Player ${2 - first}, look away!`, () => startLocal({ mode: 'hotseat', world: w, rules: { ...rules, first }, seats,
+        hideScreen(`Pass the device to player ${first + 1}`, `Player ${first + 1} fires first. Player ${2 - first}, look away!`, () => startLocal({ mode: 'hotseat', world: mw, rules: { ...rules, first }, seats,
           onEnd: hotseatEnd(w, rules, caps), resume: { kind: 'hotseat', rules } }));
       }
     } });
@@ -736,7 +745,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
   paintTray();
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   const resize = () => board.fit(world, S.labels);
-  show('place', el, { world, frame: (t) => {
+  show('place', el, { world: sceneOf(world, rules), frame: (t) => {
     tickSprites(t);
     const ships = [];
     places.forEach((p, i) => { if (p) ships.push({ id: fleet[i], cells: cellsOf(i, p) }); });
@@ -1273,7 +1282,7 @@ function battleScreen(session) {
   // the result screen that follows shows both fleets in full (local: from the match; online: the server's final state)
   endBoards = { world, seat: session.seat || 0, names: session.names, hotseat: shared, stats, mode: session.mode,
     get: () => (session.final ? finalBoards({ ...session.final(), over: true }) : (v().final || null)) };
-  show('battle', el, { world, frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); aimTx?.stop(); x.leave?.(); } });
+  show('battle', el, { world: sceneOf(world, session.rules), frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); aimTx?.stop(); x.leave?.(); } });
   cur.resize = fit;
   requestAnimationFrame(fit);
   pushLog(`${session.names[0]} against ${session.names[1]} in ${world.name}.`);
@@ -1624,8 +1633,9 @@ let net = null;
  */
 function lobbyScreen(r, link, leave) {
   const w = worldById(r.world), me = r.seats[r.you], them = r.seats[1 - r.you];
-  const rules = r.host ? { ...rulesFor('online'), ...r.rules } : { ...r.rules, fleet: r.fleet ? 'mine' : 'world' };
-  const myFleet = () => (rulesFor('online').fleet === 'mine' && P.fleet.length ? P.fleet : null);
+  const rules = r.host ? { ...rulesFor('online'), ...r.rules } : { ...r.rules, fleet: r.fleet ? 'host' : 'world' };
+  // the host's fleet choice goes to the server as a list (both sides sail it): my own, or another world's
+  const myFleet = () => { const f = rulesFor('online').fleet; return f === 'mine' ? (P.fleet.length ? P.fleet : null) : worldById(f) ? worldById(f).factions[0].fleet : null; };
   const send = (world = r.world) => link.send({ t: 'set', world, rules, fleet: myFleet() });
   const seatText = (x) => (!x ? 'Share the code' : !x.here ? 'Dropped: waiting…' : x.ready ? 'Ready!' : 'Not ready yet');
   const stage = versusStage(setupApi(), { world: w, foe: null, me: null, phone: isPhone(), title: w.name,
@@ -1704,15 +1714,16 @@ function onlineScreen(prefill = '', { join = false, rejoin = null } = {}) {
     }
     function lobby() { lobbyScreen(room.meta, link, () => { net?.close(); onlineScreen(); }); }
     function setup() {
-      const r = room.meta, w = worldById(r.world), rules = r.rules;
-      captainScreen({ world: w, mode: 'online', title: 'Pick your captain', onBack: () => { net?.close(); onlineScreen(); }, onPick: (cap) => {
-        const fleet = fleetFor(w.id, cap, r.you, r.fleet);
+      const r = room.meta, rules = r.rules, w = matchWorld(worldById(r.world), rules);
+      captainScreen({ world: worldById(r.world), mode: 'online', title: 'Pick your captain', onBack: () => { net?.close(); onlineScreen(); }, onPick: (cap) => {
+        // the same cut of the fleet the server makes (rooms/src/room.js roomFleet)
+        const fleet = shapeFleet(fleetFor(r.world, cap, r.you, r.fleet), rules, makeGrid(w));
         placeScreen({ world: w, fleet, rules, captain: cap, title: 'Place your fleet', onBack: setup, onDone: (places) => { placed = true; link.send({ t: 'fleet', captain: cap, places }); waiting(); } });
       } });
     }
     function waiting() { show('waiting', h('div.screen.hide', {}, h('div.hidebox', {}, h('h2', { text: 'Fleet sent' }), h('p', { text: 'Waiting for the other captain to place theirs…' }), btn('Leave', () => { net?.close(); onlineScreen(); }, 'ghost')))); }
     function startBattle() {
-      const r = room.meta, w = worldById(r.world);
+      const r = room.meta, w = matchWorld(worldById(r.world), r.rules);
       session = {
         mode: 'online', world: w, rules: r.rules, seats: [], boss: null, seat: room.view.seat, view: room.view,
         extras: { sendAim: (m) => link.send(m) },

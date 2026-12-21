@@ -2,8 +2,15 @@
 // SETTINGS: for the whole game. MODE_RULES: the match rules, kept separately for
 // each mode (campaign, quick, hot-seat, online, gauntlet), so each can be set its own way.
 
+import { WORLDS } from './data/worlds.js';
+import { POWERS } from './data/powers.js';
+
 const T = (key, group, label, desc, def) => ({ key, group, label, desc, type: 'toggle', def });
 const CH = (key, group, label, desc, choices, def) => ({ key, group, label, desc, type: 'choice', choices, def });
+/** A long choice picked from pictures in a pop-up (pick: 'world' or 'power'); a stepper where there is no pop-up. */
+const PK = (key, pick, group, label, desc, choices, def) => ({ ...CH(key, group, label, desc, choices, def), pick });
+const CUSTOM = ['quick', 'hotseat', 'online'];
+const POWER_CHOICES = Object.values(POWERS).filter((p) => !p.boss).map((p) => [p.id, p.name]);
 
 export const SETTINGS = [
   T('sound', 'Sound', 'Sound', 'Little blips for shots, hits, splashes and powers.', true),
@@ -57,7 +64,18 @@ export const MODE_RULES = [
   { ...CH('first', 'Rules', 'Who starts', 'Which side fires first.', [[0, 'You / player 1'], [1, 'Them / player 2'], ['random', 'Coin flip']], 0), modes: ALL },
   { ...CH('timer', 'Rules', 'Turn timer', 'Online: how long each shot may take. When the time runs out, the server fires a random shot for you.', [[0, 'Off'], [30, '30 s'], [60, '60 s'], [90, '90 s']], 0), modes: ['online'] },
   { ...CH('ai', 'Opponent', 'Computer level', 'How sharp the computer captain is. Hard and Brutal work out where your ships can still be.', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['brutal', 'Brutal']], 'normal'), modes: ['quick'] },
-  { ...CH('fleet', 'Fleets', 'Fleet', 'Sail with the faction\'s own fleet, or the one you built in the fleet editor.', [['world', 'Faction fleet'], ['mine', 'My fleet']], 'world'), modes: ['quick', 'hotseat', 'online'] },
+  { ...PK('fleet', 'world', 'Fleets', 'Fleet', 'Each captain\'s faction fleet, the one you built in the fleet editor, or any world\'s fleet for both sides.', [['world', 'Faction fleet'], ['mine', 'My fleet'], ...WORLDS.map((w) => [w.id, `${w.name} fleet`])], 'world'), modes: CUSTOM },
+  // full control over a match (quick match, same device, online; practice has its own tabs)
+  { ...CH('size', 'Board', 'Grid size', 'Play the world\'s own grid, or its layout stretched or squeezed to a square grid.', [['world', 'World\'s own'], [8, 'Small 8×8'], [10, 'Medium 10×10'], [12, 'Large 12×12'], [14, 'Huge 14×14']], 'world'), modes: CUSTOM },
+  { ...PK('scene', 'world', 'Board', 'Scenery', 'The picture behind the grids: the map\'s own world, or any other world\'s.', [['world', 'Same as the map'], ...WORLDS.map((w) => [w.id, w.name])], 'world'), modes: CUSTOM },
+  { ...T('currents', 'Board', 'Currents', 'Missed shots on a current drift one cell on (with hazards on).', true), modes: CUSTOM },
+  { ...T('wells', 'Board', 'Gravity wells', 'Missed shots near a well are pulled one cell in (with hazards on).', true), modes: CUSTOM },
+  { ...T('fog', 'Board', 'Fog', 'Old misses fade from your chart in fog worlds (with hazards on).', true), modes: CUSTOM },
+  { ...CH('ships', 'Fleets', 'Ships', 'How many ships each side sails with (the first ones of the fleet).', [['all', 'All'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8']], 'all'), modes: CUSTOM },
+  { ...CH('maxSize', 'Fleets', 'Biggest ship', 'Leave out ships bigger than this.', [[0, 'Any size'], [2, '2 cells'], [3, '3 cells'], [4, '4 cells'], [5, '5 cells'], [6, '6 cells']], 0), modes: CUSTOM },
+  { ...T('odd', 'Fleets', 'Odd shapes', 'Ships shaped like an L, T, ring or creature. Off: straight ships only.', true), modes: CUSTOM },
+  { ...PK('pow0', 'power', 'Rules', 'Power: you / player 1', 'The captain\'s own power, a random one, or any captain\'s power.', [['own', 'Captain\'s own'], ['random', 'Random'], ...POWER_CHOICES], 'own'), modes: CUSTOM },
+  { ...PK('pow1', 'power', 'Rules', 'Power: rival / player 2', 'The captain\'s own power, a random one, or any captain\'s power.', [['own', 'Captain\'s own'], ['random', 'Random'], ...POWER_CHOICES], 'own'), modes: CUSTOM },
 ];
 
 export const defaultSettings = () => Object.fromEntries(SETTINGS.map((d) => [d.key, d.def]));

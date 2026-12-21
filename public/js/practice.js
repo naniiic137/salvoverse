@@ -5,12 +5,12 @@
 // the campaign, unlocks or the Gauntlet; its own settings are kept apart (P.practice).
 // The pure parts (cleanPractice, practiceWorld, applyCheats, extraShips) are tested.
 
-import { WORLDS, worldById, WORLD_BY_ID, LEVELS } from './data/worlds.js';
+import { WORLDS, worldById, WORLD_BY_ID, LEVELS, sizedId } from './data/worlds.js';
 import { CAPTAINS, captainById, captainsOf } from './data/captains.js';
 import { POWERS, powerById } from './data/powers.js';
 import { BOSSES, bossById } from './data/bosses.js';
 import { shipById } from './data/ships.js';
-import { K, makeGrid, autoPlace, makeRng, fleetFor, viewFor, idx, isOpen, canFireAt } from './rules.js';
+import { K, makeGrid, autoPlace, makeRng, fleetFor, viewFor, idx, isOpen, canFireAt, shapeFleet } from './rules.js';
 import { aiNext } from './ai.js';
 import { bossSetup, fitBossFleet } from './boss.js';
 import { hazardsIn, HAZARDS } from './explain.js';
@@ -21,6 +21,8 @@ const CH = (key, label, desc, choices, def) => ({ key, label, desc, type: 'choic
 /** Every practice option (kept in P.practice, never in the real settings). */
 export const PRACTICE = [
   CH('world', 'World', 'Where to play.', WORLDS.map((w) => [w.id, w.name]), 'brinewake'),
+  CH('size', 'Grid size', 'The world\'s own grid, or its layout on a square grid.', [['world', 'World\'s own'], [8, '8×8'], [10, '10×10'], [12, '12×12'], [14, '14×14']], 'world'),
+  CH('scene', 'Scenery', 'The picture behind the grids.', [['world', 'Same as the map'], ...WORLDS.map((w) => [w.id, w.name])], 'world'),
   T('hz_rocks', 'Rocks / asteroids', 'Keep the world\'s rocks.', true),
   T('hz_holes', 'Holes', 'Keep the holes (odd grid shapes).', true),
   T('hz_fog', 'Fog', 'Misses fade from your chart.', true),
@@ -57,7 +59,8 @@ export function cleanPractice(raw) {
 /** The practice copy of a world, with the chosen hazards taken out (registered as world 'practice'). */
 export function practiceWorld(cfg) {
   const base = worldById(cfg.world) || WORLDS[0];
-  const grid = base.grid.map((row) => [...row].map((ch) => {
+  const src = worldById(sizedId(base.id, cfg.size)) || base;
+  const grid = src.grid.map((row) => [...row].map((ch) => {
     if (ch === '#' && !cfg.hz_rocks) return '.';
     if (ch === '_' && !cfg.hz_holes) return '.';
     if ('<>^v'.includes(ch) && !cfg.hz_currents) return '.';
@@ -148,6 +151,7 @@ export function practiceScreen(api) {
     if (tab === 'world') {
       const hzRows = Object.keys(hz).filter((k) => hz[k]).map(row);
       body.replaceChildren(worldStrip({ selected: cfg.world, onPick: (x) => { cfg.world = x.id; keep(); paintAll(); } }),
+        grid(row('size'), row('scene')),
         hzRows.length ? h('div.pnote', {}, h('b', { text: `${base.name}: hazards` }), grid(...hzRows)) : h('p.hint', { text: `${base.name} has no hazards to switch off.` }));
     } else if (tab === 'you') {
       const pw = cfg.power !== 'own' ? cfg.power : captainById(cfg.captain)?.power;
@@ -181,14 +185,15 @@ function go(api, cfg, restore = null) {
   const w = practiceWorld(cfg), base = worldById(w.base);
   const g = makeGrid(w), rng = makeRng(api.seedNow());
   const rival = captainsOf(base.id).find((c) => c.id !== cfg.captain) || CAPTAINS.find((c) => c.id !== cfg.captain);
-  const myFleet = [...fleetFor(base.id, cfg.captain, 0), ...extraShips(base, cfg.mine)];
+  // on a smaller grid the fleets are cut to fit (the biggest ships go first)
+  const myFleet = shapeFleet([...fleetFor(base.id, cfg.captain, 0), ...extraShips(base, cfg.mine)], {}, g);
   const bossId = String(cfg.foe).startsWith('boss:') ? cfg.foe.slice(5) : null;
-  let setup = null, foeFleet = [...fleetFor(base.id, rival.id, 1), ...extraShips(base, cfg.theirs)];
+  let setup = null, foeFleet = shapeFleet([...fleetFor(base.id, rival.id, 1), ...extraShips(base, cfg.theirs)], {}, g);
   if (bossId) {
     setup = fitBossFleet(bossSetup(bossId, cfg.tier, { scaling: true, phases: true }), (f) => !!autoPlace(g, f, makeRng(1), { tries: 60 }));
     foeFleet = [...setup.fleet, ...extraShips(base, cfg.theirs)];
   }
-  const rules = { shots: typeof cfg.shots === 'number' ? Math.min(3, cfg.shots) : 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true };
+  const rules = { shots: typeof cfg.shots === 'number' ? Math.min(3, cfg.shots) : 1, extra: false, powers: true, charge: 'normal', touch: true, hazards: true, first: 0, phases: true, scene: cfg.scene };
   const placeMine = () => api.placeScreen({ world: w, fleet: myFleet, rules, captain: cfg.captain, title: 'Practice: your fleet', onBack: () => practiceScreen(api), onDone: (mine) => {
     if (cfg.placeFoe) api.placeScreen({ world: w, fleet: foeFleet, rules, captain: bossId ? null : rival.id, title: 'Practice: hide THEIR fleet', onBack: placeMine, onDone: (theirs) => start(mine, theirs) });
     else start(mine, autoPlace(g, foeFleet, rng, {}) || autoPlace(g, foeFleet.slice(0, 1), rng, {}));
