@@ -56,7 +56,7 @@ test('regen heals the newest hit every N boss turns, and the player sees it heal
   assert.equal(actFire(m, 0, 1, 0).events[0].res, 'hit', 'it can be shot again');
 });
 
-test('spawn: new small creatures hatch (at most 4) away from known cells, and must be sunk to win', () => {
+test('spawn: new small creatures hatch (at most 4) away from known cells', () => {
   const m = bossMatch({ power: null, regen: 0, spawn: 'bobber', spawnEvery: 1 });
   for (let k = 0; k < 6; k++) { actFire(m, 0, 6 - (k % 3), 3 + Math.floor(k / 3)); passTurn(m, 0); }
   const spawned = m.players[1].ships.filter((s) => s.spawned);
@@ -174,4 +174,35 @@ test('campaign rewards: a boss win raises the tier, opens the next world and its
   assert.ok(unlockedCaptains(q, 'last').includes('coralie'), 'captains of a cleared world are free to use anywhere');
   assert.ok(!unlockedCaptains(newProgress(), 'last').includes('coralie'));
   assert.equal(bossById('maw').world, 'brinewake');
+});
+
+test('a boss fight is won by sinking the flagship (escorts left afloat do not matter)', () => {
+  const m = bossMatch({ power: null, regen: 0, spawn: null, move: false }, { phases: false });
+  const flag = [[1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [3, 2]];
+  let r;
+  for (const [x, y] of [...flag, [3, 0], [3, 1]]) { /* armour: cells 2 and 6 take two hits */ if (m.over) break; r = actFire(m, 0, x, y); passTurn(m, 0); }
+  assert.ok(m.over, 'over');
+  assert.equal(m.winner, 0);
+  assert.equal(m.players[1].ships[1].sunk, false, 'the bobber escort is still afloat');
+  assert.ok(r.events.some((e) => e.k === 'over' && e.winner === 0));
+});
+
+test('regrowth waits while you keep hitting the flagship', () => {
+  const m = bossMatch({ power: null, regen: 1, spawn: null, move: false }, { phases: false });
+  actFire(m, 0, 1, 0); passTurn(m, 0); // hit last turn: no mending on this boss turn
+  assert.equal(m.players[1].ships[0].hp[0], 0, 'still open');
+  actFire(m, 0, 1, 1); passTurn(m, 0);
+  assert.equal(m.players[1].ships[0].hp.filter((h) => h <= 0).length, 2, 'kept under pressure');
+  actFire(m, 0, 6, 6); passTurn(m, 0); // a miss: now it mends
+  assert.equal(m.players[1].ships[0].hp.filter((h) => h <= 0).length, 1, 'one cell mended once you let up');
+});
+
+test('tier steps: no extra boss shot before tier 16; extra escorts are the smallest kind', () => {
+  for (const b of BOSSES) {
+    for (let t = 1; t < 16; t++) assert.equal(bossSetup(b.id, t).shotsBonus, 0, `${b.id} t${t}`);
+    assert.equal(bossSetup(b.id, 16).shotsBonus, 1);
+    const s = bossSetup(b.id, 9), extra = s.fleet.slice(1 + b.escorts.length);
+    const smallest = Math.min(...b.escorts.map((id) => shipById(id).size));
+    for (const id of extra) assert.ok(shipById(id).size <= Math.max(smallest, shipById(b.spawn || id).size), `${b.id} extra ${id}`);
+  }
 });

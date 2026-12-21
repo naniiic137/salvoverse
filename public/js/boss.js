@@ -20,16 +20,20 @@ export function bossSetup(bossId, tier = 1, opts = {}) {
   const world = worldById(b.world);
   const base = LEVELS.indexOf(world.level);
   const extras = Math.min(4, Math.floor(up / 2));
-  const small = b.spawn || b.escorts[b.escorts.length - 1];
+  // extra escorts and late hatchlings are the boss's SMALLEST kind (the last escort listed can be a 4-cell beast)
+  const small = b.spawn || [...b.escorts].sort((x, y) => (shipById(x)?.size || 9) - (shipById(y)?.size || 9))[0];
   const fleet = [b.flagship, ...b.escorts, ...Array(extras).fill(small)];
   return {
     id: b.id, tier: t, fleet,
-    level: LEVELS[Math.min(LEVELS.length - 1, Math.max(0, base) + Math.floor(up / 2))],
-    shotsBonus: Math.min(2, Math.floor(up / 3)),
-    every: Math.max(2, b.every - Math.floor(up / 2)),
+    level: LEVELS[Math.min(LEVELS.length - 1, Math.max(0, base) + Math.floor(up / 4))],
+    // an extra shot every turn doubles the boss's speed and decides the fight on its own, so it only comes
+    // on the Gauntlet's second and third lap (tier 16 and 26); the steps before that are smarter aim,
+    // more escorts, more armour, faster healing, hatching and a quicker big power
+    shotsBonus: t >= 26 ? 2 : t >= 16 ? 1 : 0,
+    every: Math.max(4, b.every + 2 - Math.floor(up / 4)), // the big power is a set piece, not a second gun: it comes round slowly at first
     warn: b.warn,
     power: b.power,
-    regen: b.regen ? Math.max(2, b.regen - Math.floor(up / 3)) : t >= 5 ? 6 : 0,
+    regen: b.regen ? Math.max(3, b.regen - Math.floor(up / 4)) : t >= 5 ? 6 : 0,
     spawn: b.spawn || (t >= 4 ? small : null),
     spawnEvery: b.spawn ? Math.max(2, b.spawnEvery - Math.floor(up / 3)) : t >= 4 ? 5 : 0,
     move: b.move || t >= 3,

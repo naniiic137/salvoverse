@@ -236,10 +236,10 @@ function startBoss({ world, bossId, tier, cap, fleet, places, rules, onEnd }) {
   setup = fitBossFleet(setup, (f) => !!autoPlace(g, f, makeRng(1), { touch: rules.touch, tries: 60 }));
   const b = bossById(bossId);
   const traits = [
-    `Flagship: ${shipById(b.flagship).name} (${shipById(b.flagship).size} cells, ${(shipById(b.flagship).armor || []).length} armoured)`,
-    `${setup.fleet.length - 1} escorts`,
+    `Sink the flagship to win: ${shipById(b.flagship).name} (${shipById(b.flagship).size} cells, ${(shipById(b.flagship).armor || []).length} armoured)`,
+    `${setup.fleet.length - 1} escorts guard it${setup.armorExtra ? ' (each with an armoured bow)' : ''}`,
     `${powerById(setup.power).name} every ${setup.every} turns (warned ${setup.warn} turn ahead)`,
-    setup.regen ? `Heals a cell every ${setup.regen} turns` : null,
+    setup.regen ? `Heals a cell every ${setup.regen} turns, unless you hit the flagship the turn before` : null,
     setup.spawn ? `Hatches ${shipById(setup.spawn).name} every ${setup.spawnEvery} turns` : null,
     setup.move ? 'Moves a ship in phase 2' : null,
     setup.shotsBonus ? `+${setup.shotsBonus} shot${setup.shotsBonus > 1 ? 's' : ''} a turn` : null,
@@ -812,7 +812,7 @@ function battleScreen(session) {
   cur.resize = fit;
   requestAnimationFrame(fit);
   pushLog(`${session.names[0]} against ${session.names[1]} in ${world.name}.`);
-  if (session.boss) pushLog(`Sink every ship of ${session.names[1]}. Armoured cells take two hits.`, 'warn');
+  if (session.boss) pushLog(`Sink ${session.names[1]}'s flagship to win. Armoured cells take two hits.`, 'warn');
   paintHud();
   return { play, redraw: paintHud, lock: (on) => { locked = on; paintHud(); }, aiTurn, onTurnStart, stats: () => stats, refreshView: () => { session.refresh(); paintHud(); } };
 }
@@ -892,7 +892,7 @@ function howtoBody() {
     sec('Firing', 'Tap a cell in the enemy\'s waters. With "Confirm shots" on, the first tap aims and the second (or Fire!) shoots. Markers: dot = miss, X = hit, dark X = sunk, ring = a scan saw a ship, bounce = a cloak, plus = a mended cell.'),
     sec('Captain powers', 'Every captain has one power. It charges as you fire, land hits and take hits. When the bar is full press the power button (P), aim if it needs a target (R turns row/column powers), and use it. After using it, it rests a turn or two before charging again. Defence powers (decoys, mines, cloaks, repairs) work at once.'),
     sec('Worlds', 'Each world has its own grid shape, factions, captains, fleets and powers. Some have rocks (no ships, no shots), holes (not part of the grid), wrapping edges (ships and shots go off one side and come back on the other), fog (your misses fade from your chart), currents (a missed shot drifts one cell on and lands again), and gravity wells (a miss two cells from a well is pulled in one cell).'),
-    sec('Bosses', 'Every world ends with a boss. Bosses have a big flagship with armoured cells (they take two hits), escorts, and tricks: regrowing cells, hatching new small ships, moving a ship in phase 2, and a big power that is announced a turn ahead with its target marked red on your grid. Each boss you beat raises the boss tier. The Gauntlet is boss after boss, harder each time.'),
+    sec('Bosses', 'Every world ends with a boss. Sink its big flagship to win: it has armoured cells (they take two hits) and escorts round it, and tricks: regrowing cells (not while you keep hitting the flagship), hatching new small ships, moving a ship in phase 2, and a big power that is announced a turn ahead with its target marked red on your grid. Each boss you beat raises the boss tier. The Gauntlet is boss after boss, harder each time.'),
     sec('Controls', 'Mouse / touch: tap cells and buttons. Phone: swipe on the grid or use the tabs to switch grids. Keyboard: arrows move, Enter/Space fire, P power, R turn, Tab switch grid, Esc pause. Controller: d-pad/stick move, A fire, X power, Y turn, LB/RB switch grid, Start pause, B back.'),
   );
 }

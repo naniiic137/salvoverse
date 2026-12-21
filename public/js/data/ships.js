@@ -138,14 +138,14 @@ export const SHIPS = [
   B('frostmere', 'b_glacierback', 'Glacierback', 'ice', '..#../.###./#####/.#.#.', 205, 'An iceberg that is really a whale.', [2, 4, 7, 8]),
   B('tidewrack', 'b_brasskraken', 'Brass Kraken', 'sub', '.##./####/#..#/#..#', 38, 'Eight arms of riveted brass.', [1, 2, 4, 5, 6, 7]),
   B('cindervault', 'b_forgetitan', 'Forge Titan', 'golem', '#.#/###/###/#.#', 10, 'A walking volcano with fists.', [3, 4, 5, 6, 7]),
-  B('glasswater', 'b_mirrorqueen', 'Mirror Queen', 'glass', '.#.#./#####/.###.', 300, 'Shows you only what you want to see.', [5, 6, 7, 8, 9]),
+  B('glasswater', 'b_mirrorqueen', 'Mirror Queen', 'glass', '.#.#./#####/.###.', 300, 'Shows you only what you want to see.', [5, 7, 9]),
   B('lighthouse', 'b_grandadmiral', 'Grand Bastion', 'fort', '#####/#.#.#/#####', 225, 'The Admiralty\'s floating capital.', [0, 4, 8, 12]),
   B('orbit', 'b_overclock', 'Overclock Prime', 'robot', '.###./#####/#.#.#/#...#', 195, 'The Lattice\'s master computer.', [1, 2, 3, 6, 7]),
   B('shardbelt', 'b_gnawking', 'Gnaw King', 'alien', '##.##/#####/.###.', 85, 'Ate a moon. Still hungry.', [5, 6, 7, 8, 9]),
   B('nebula', 'b_hushmother', 'Hush Mothership', 'saucer', '..##../.####./######', 280, 'The saucer all saucers come home to.', [2, 3, 4, 5]),
   B('driftcoil', 'b_cometlord', 'Comet Throne', 'rocket', '#....../#######/.#####.', 30, 'Rides the solar wind like a horse.', [2, 3, 4, 5, 6]),
   B('wellspring', 'b_singularity', 'The Hungry Choir', 'void', '.#.#./#####/#####/.#.#.', 265, 'A song that swallows light.', [3, 5, 6, 7, 8, 9, 10]),
-  B('halo', 'b_haloheart', 'Halo Heart', 'crystal', '.###./##.##/.###.', 175, 'The crystal core that holds the ring up.', [0, 1, 2, 7, 8, 9]),
+  B('halo', 'b_haloheart', 'Halo Heart', 'crystal', '.###./##.##/.###.', 175, 'The crystal core that holds the ring up.', [1, 8]),
   B('hivecrown', 'b_hivecrown', 'The Hivecrown', 'hive', '#.#.#/#####/#####/.###.', 40, 'The queen\'s living palace.', [4, 5, 6, 7, 8, 9, 10, 11, 12]),
 ];
 

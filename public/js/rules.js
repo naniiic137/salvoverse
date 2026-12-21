@@ -259,8 +259,10 @@ function strike(m, seat, x, y, { warp = false, normal = false } = {}) {
       for (const [a, b] of at.s.cells) { me.board[idx(g, a, b)] = K.SUNK; foe.incoming[idx(g, a, b)] = K.SUNK; }
       if (foe.cloak && foe.cloak.ship === at.k) foe.cloak = null;
     }
-    if (m.boss && m.boss.seat === 1 - seat && at.k === 0) checkPhase(m, ev);
-    if (foe.ships.every((s) => s.sunk)) { m.over = true; m.winner = seat; m.shotsLeft = 0; }
+    if (m.boss && m.boss.seat === 1 - seat && at.k === 0) { m.boss.lastHit = m.boss.turns; checkPhase(m, ev); }
+    // a boss fight is won by sinking the flagship: the escorts and hatchlings are its guard, not the goal
+    const flagDown = !!m.boss && m.boss.seat === 1 - seat && foe.ships[0].sunk;
+    if (flagDown || foe.ships.every((s) => s.sunk)) { m.over = true; m.winner = seat; m.shotsLeft = 0; }
     return ev;
   }
   const d = decoyAt(foe, x, y);
@@ -535,7 +537,10 @@ function endTurn(m, events) {
 function bossUpkeep(m, events) {
   const b = m.boss, g = gridOf(m), me = m.players[b.seat], foe = m.players[1 - b.seat];
   b.turns++;
-  if (b.regen && b.turns % b.regen === 0) {
+  // regrowth: every `regen` boss turns, but never while you keep up the pressure
+  // (the flagship hit since the boss's last turn can't mend: keep hitting it and it stays open)
+  const pressed = b.lastHit !== undefined && b.lastHit >= b.turns - 1;
+  if (b.regen && b.turns % b.regen === 0 && !pressed) {
     const s = me.ships.find((x) => !x.sunk && x.hp.some((h, c) => h < x.max[c]));
     if (s) {
       const c = s.order.length ? s.order.pop() : s.hp.findIndex((h, j) => h < s.max[j]);
