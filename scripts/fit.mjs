@@ -41,6 +41,9 @@ const PROBE = `(() => {
     if (fs < (silk ? 16 : 18)) out.small.push(fs + 'px ' + name(el));
     if ((cs.textOverflow === 'ellipsis' || cs.overflowX === 'hidden') && el.scrollWidth > el.clientWidth + 1) out.cut.push(name(el));
   }
+  // the battle log shows whole messages only: none may straddle its foot
+  const log = document.querySelector('.battle .log');
+  if (log && log.scrollTop < 2) { const f = log.getBoundingClientRect().top + log.clientTop + log.clientHeight; for (const p of log.children) { const r = p.getBoundingClientRect(); if (getComputedStyle(p).visibility !== 'hidden' && r.top < f - 1 && r.bottom > f + 1) out.cut.push('log: ' + p.textContent.slice(0, 40)); } }
   const boxes = [...document.querySelectorAll('button:not(.mapnode), .plate, p.hint, .strip, .rchip, .chip2, .details, .vinfo, .ctlbar, header.top')].filter((el) => scope(el) && vis(el) && inView(vis(el)));
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i], b = boxes[j];

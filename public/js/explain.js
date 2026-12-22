@@ -251,7 +251,8 @@ export function shotTimes(s = {}) {
   const p = paceOf(s), k = Number(s.animSpeed) > 0 ? Number(s.animSpeed) : 1;
   const beat = p.beat / k;
   return {
-    aim: msOr(s.aimTime, p.aim),
+    // Computer speed Instant skips the crosshair, unless Computer aim time asks for one
+    aim: msOr(s.aimTime, s.aiSpeed === 0 ? 0 : p.aim),
     beat,
     think: s.aiSpeed === 0 ? 60 : p.think * ((Number.isFinite(s.aiSpeed) ? s.aiSpeed : 500) / 500) + 120,
     banner: p.banner,

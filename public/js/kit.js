@@ -120,7 +120,7 @@ export function installSkins(root = document.documentElement) {
   set('--sk-tab', tabSkin('#0f172c', '#2e3f68'));
   set('--sk-tab-on', tabSkin(PAL.navy, PAL.edge));
   set('--sk-scan', scanTile());
-  for (const name of Object.keys(ICONS)) set(`--ic-${name}`, iconCanvas(name, 1));
+  for (const name of Object.keys(ICONS)) { set(`--ic-${name}`, iconCanvas(name, 1)); set(`--io-${name}`, iconOutlined(name)); }
 }
 
 // ---------------------------------------------------------------- the 5×7 bitmap font
@@ -186,7 +186,7 @@ export function textCanvas(str, { s = 4, col = '#fff', shadow = PAL.ink, outline
 }
 
 // ---------------------------------------------------------------- icons (10×10)
-const IC = { k: PAL.ink, w: '#f4ecd8', y: '#f2c14e', o: '#e07a2a', r: '#d8483a', b: '#4aa8d8', c: '#9fe0ff', g: '#6ac04a', p: '#b07ae0', s: '#a8aab8', d: '#5a5a6a', n: '#8a5a2a', t: '#2f6a98', m: '#ff9fd0' };
+const IC = { k: PAL.ink, w: '#f4ecd8', y: '#f2c14e', o: '#e07a2a', r: '#d8483a', b: '#4aa8d8', c: '#9fe0ff', g: '#6ac04a', p: '#b07ae0', s: '#b4b8cc', d: '#8088a8', n: '#a8703a', t: '#4a96cc', m: '#ff9fd0' };
 const ICONS = {
   eye: ['..........', '..kkkkkk..', '.kwwwwwwk.', 'kwwbbbbwwk', 'kwbbkkbbwk', 'kwbbkkbbwk', 'kwwbbbbwwk', '.kwwwwwwk.', '..kkkkkk..', '..........'],
   blast: ['....y.....', '.y..o..y..', '..yooooy..', '..oorrroo.', 'yoorwwroy.', '..orwwroo.', '..oorrroo.', '.y.ooooy..', '...y..y...', '..........'],
@@ -217,8 +217,8 @@ const ICONS = {
   people: ['.yy...bb..', 'yyyy.bbbb.', 'yyyy.bbbb.', '.yy...bb..', '..........', 'yyyy.bbbb.', 'yyyyybbbbb', 'yyyyybbbbb', '..........', '..........'],
   globe: ['..tttttt..', '.tggtttgt.', 'tggggttggt', 'tgggttttgt', 'ttggtttttt', 'tttttggttt', 'ttttgggttt', '.tttggttt.', '..tttttt..', '..........'],
   trophy: ['.yyyyyyy..', 'y.yyyyy.y.', 'y.yyyyy.y.', '.yyyyyyy..', '..yyyyy...', '...yyy....', '....y.....', '...yyy....', '..nnnnn...', '..........'],
-  hammer: ['.dddd.....', 'ddddddd...', '.dddd.n...', '.....n....', '....n.....', '...n......', '..n.......', '.n........', '..........', '..........'],
-  pause: ['..........', '..kk..kk..', '..kk..kk..', '..kk..kk..', '..kk..kk..', '..kk..kk..', '..kk..kk..', '..kk..kk..', '..........', '..........'],
+  hammer: ['.ssss.....', 'sssssss...', '.ssss.n...', '.....n....', '....n.....', '...n......', '..n.......', '.n........', '..........', '..........'],
+  pause: ['..........', '..ww..ww..', '..ww..ww..', '..ww..ww..', '..ww..ww..', '..ww..ww..', '..ww..ww..', '..ww..ww..', '..........', '..........'],
   back: ['..........', '....y.....', '...yy.....', '..yyyyyyy.', '.yyyyyyyy.', '..yyyyyyy.', '...yy.....', '....y.....', '..........', '..........'],
   rotate: ['..........', '...bbbb...', '..b....b..', '.b......b.', '.b.....bbb', '.b......b.', '..b.......', '...bbbb...', '..........', '..........'],
   flip: ['..b.......', '.bb.......', 'bbbbbbbbb.', '.bb.......', '..b...g...', '......gg..', '.ggggggggg', '......gg..', '......g...', '..........'],
@@ -228,7 +228,7 @@ const ICONS = {
   clear: ['..........', '.r......r.', '..r....r..', '...r..r...', '....rr....', '....rr....', '...r..r...', '..r....r..', '.r......r.', '..........'],
   map: ['nnnnnnnnnn', 'nwwwwwwwwn', 'nwbbwwgwwn', 'nwbwwkwgwn', 'nwwwkwwwwn', 'nwwkwwbbwn', 'nwkwwbbwrn', 'nwwwwwwrwn', 'nwggwwrwrn', 'nnnnnnnnnn'],
   skull: ['..wwwwww..', '.wwwwwwww.', 'wwwwwwwwww', 'wkkwwwkkww', 'wkkwwwkkww', 'wwwwkwwwww', '.wwwwwwww.', '..w.w.w...', '..wwwwww..', '..........'],
-  sound: ['...k......', '..kk......', 'kkkk..k...', 'kwwk...k..', 'kwwk...k..', 'kkkk..k...', '..kk......', '...k......', '..........', '..........'],
+  sound: ['..........', '....w.....', '...ww..c..', '.wwww...c.', '.wwww.c.c.', '.wwww.c.c.', '.wwww...c.', '...ww..c..', '....w.....', '..........'],
   help: ['..kkkkk...', '.kyyyyyk..', 'kyykkkyyk.', '.kk..kyyk.', '....kyyk..', '...kyyk...', '...kyyk...', '....kk....', '...kyyk...', '....kk....'],
   turn: ['..........', 'bbbb......', 'b..b......', 'b..bbbbbb.', 'bbbb....b.', '........b.', '.....bbbbbb', '......bbb.', '.......b..', '..........'],
 };
@@ -247,6 +247,8 @@ const ICONS = {
   ICONS.edit = ['.......kk.', '......kyyk', '.....kyyk.', '....kyyk..', '...kyyk...', '..kyyk....', '.knyk.....', '.knnk.....', 'kkkk......', '..........'];
 }
 export const ICON_NAMES = Object.keys(ICONS);
+/** An icon's dots as colours, row by row (null: empty): the contrast test reads it. */
+export const iconDots = (name) => ICONS[name].map((r) => [...r].map((ch) => IC[ch] || null));
 /** An icon drawn at s pixels a dot, as a canvas. */
 export function iconCanvas(name, s = 3) {
   const rows = ICONS[name] || ICONS.help;
@@ -254,10 +256,19 @@ export function iconCanvas(name, s = 3) {
   rows.forEach((row, j) => [...row].forEach((ch, i) => { if (IC[ch]) { x.fillStyle = IC[ch]; x.fillRect(i * s, j * s, s, s); } }));
   return c;
 }
+/** The same icon with a dark outline (12×12), for the gold, green and red buttons: a gold crown on a gold button would vanish. */
+function iconOutlined(name) {
+  const rows = ICONS[name], [c, x] = canvas(12, 12), on = (i, j) => !!IC[rows[j]?.[i]];
+  x.fillStyle = PAL.ink;
+  for (let j = -1; j <= 10; j++) for (let i = -1; i <= 10; i++) if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => on(i + a, j + b))) x.fillRect(i + 1, j + 1, 1, 1);
+  x.drawImage(iconCanvas(name, 1), 1, 1);
+  return c;
+}
 /** An icon as an element sized by the CSS (.ico), drawn from the installed skins. */
 export function icon(name, cls = '') {
   const el = h(`i.ico${cls ? `.${cls}` : ''}`, { 'aria-hidden': 'true' });
-  el.style.setProperty('background-image', `var(--ic-${ICONS[name] ? name : 'help'})`);
+  const n = ICONS[name] ? name : 'help';
+  el.style.setProperty('--i', `var(--ic-${n})`); el.style.setProperty('--o', `var(--io-${n})`);
   return el;
 }
 
