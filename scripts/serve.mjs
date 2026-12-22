@@ -36,9 +36,10 @@ export function headersFor(rules, path) {
   return out;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+/** Starts the local server (port 0: any free port). → a promise of the http server. */
+export async function startServer(port = PORT, quiet = false) {
   const rules = parseHeaders(await readFile(join(ROOT, '_headers'), 'utf8'));
-  createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     try {
       let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (path.endsWith('/')) path += 'index.html';
@@ -55,5 +56,10 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('not found\n');
     }
-  }).listen(PORT, '127.0.0.1', () => console.log(`salvoverse on http://127.0.0.1:${PORT}`));
+  });
+  await new Promise((r) => server.listen(port, '127.0.0.1', r));
+  if (!quiet) console.log(`salvoverse on http://127.0.0.1:${server.address().port}`);
+  return server;
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) await startServer();

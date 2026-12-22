@@ -21,7 +21,7 @@ import { sfx, setSound, unlock } from './audio.js';
 import { h, btn, toast, modal, topModal, closeTop, moveFocus, focusFirst, createPad } from './ui.js';
 import { createLink, serverFor, cleanCode, isCode, inviteLink, parseInvite, keepSeat, keptSeat, forgetSeat } from './net.js';
 import { VERSION } from './version.js';
-import { installSkins, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, talkKey, tickKit, iconCanvas } from './kit.js';
+import { installSkins, detailsBar, icon, textCanvas, pixelLetter, powerCard, meterEl, controlsBar, speak, talkingNow, stopTalking, talkKey, tickKit, iconCanvas } from './kit.js';
 import { createScene, titleShip, paintMap, MAP, paintThumb } from './scenes.js';
 import { rulesPanel } from './rulespanel.js';
 import { worldStrip, versusStage, pickCaptain, worldTile } from './setup.js';
@@ -70,8 +70,11 @@ function show(name, el, { keys = null, frame = null, leave = null, world = null,
   cur = { name, keys, frame, leave, world: world || cur.world, calm, sceneExtra };
   document.body.dataset.screen = name;
   app.scrollTop = 0;
+  app.classList.remove('scrolled');
   setTimeout(() => focusFirst(el), 0);
 }
+// once the page scrolls, the top bar gets its solid strip (so nothing slides under it unseen)
+app.addEventListener('scroll', () => app.classList.toggle('scrolled', app.scrollTop > 2), { passive: true });
 const vibrate = (ms) => { if (S.haptics) try { navigator.vibrate?.(ms); } catch { /* not here */ } };
 const isPhone = () => innerWidth < 760;
 
@@ -168,24 +171,22 @@ const hazardsOf = (w) => [w.wrap && 'Edges wrap', w.fog && 'Fog', w.grid.some((r
 // =====================================================================
 /** The game's name on a wooden sign, in the bitmap font. */
 function logoSign() {
-  // a hanging wooden sign: planks, brass corners, ropes, and the name in gold letters
-  const s = isPhone() ? 4 : innerWidth > 1500 ? 8 : 6;
-  const word = 'SALVOVERSE', tw = (word.length * 7 - 1) * s, W = tw + 16 * s, H = 7 * s + 14 * s;
-  const c = h('canvas.ptext', { width: W, height: H + 6 * s, 'aria-label': 'Salvoverse', role: 'img' });
+  // the name on a navy plate with a thin gold edge and cut pixel corners; whole-pixel sizes picked
+  // from the window, so the title always fits without scrolling
+  const s = isPhone() ? (innerHeight < 700 ? 3 : 4) : innerHeight < 760 ? 4 : innerHeight < 900 ? 5 : innerHeight < 1040 ? 6 : 7;
+  const word = 'SALVOVERSE', tw = (word.length * 7 - 1) * s, W = tw + 14 * s, H = 7 * s + 10 * s;
+  const c = h('canvas.ptext', { width: W + s, height: H + s, 'aria-label': 'Salvoverse', role: 'img' });
   const x = c.getContext('2d');
   const R = (a, b, w, hh, col) => { x.fillStyle = col; x.fillRect(a, b, w, hh); };
-  const top = 6 * s;
-  R(4 * s, 0, s, top, '#c8a870'); R(W - 5 * s, 0, s, top, '#c8a870');
-  R(s, top + s, W - 2 * s, H - s, 'rgba(20,10,4,0.35)');
-  R(0, top, W - s, H - s, '#24140c');
-  R(s, top + s, W - 3 * s, H - 3 * s, '#8f5a32');
-  for (let k = 0; k < 3; k++) R(s, top + s + Math.round(((H - 3 * s) * (k + 1)) / 3) - s, W - 3 * s, s, '#6b3f22');
-  R(s, top + s, W - 3 * s, s, '#b07040');
-  for (const [a, b] of [[s, top + s], [W - 5 * s, top + s], [s, top + H - 5 * s], [W - 5 * s, top + H - 5 * s]]) { R(a, b, 3 * s, 3 * s, '#c89a3c'); R(a + s, b + s, s, s, '#fff3c0'); }
+  R(s, s, W, H, 'rgba(4,8,18,0.45)');
+  R(s, 0, W - 2 * s, H, '#060a14'); R(0, s, W, H - 2 * s, '#060a14');
+  R(s, s, W - 2 * s, H - 2 * s, '#e2b04a');
+  R(2 * s, 2 * s, W - 4 * s, H - 4 * s, '#121a30');
+  R(2 * s, H - 4 * s, W - 4 * s, s, '#0c1224');
   // letters a little wider apart than the plain font, so each one reads
   [...word].forEach((ch, i) => {
-    const gx = 8 * s + i * 7 * s, gy = top + 6 * s;
-    pixelLetter(x, ch, gx + s, gy + s, s, '#4a2410');
+    const gx = 7 * s + i * 7 * s, gy = 5 * s;
+    pixelLetter(x, ch, gx + s, gy + s, s, '#060a14');
     pixelLetter(x, ch, gx, gy, s, '#f2c14e');
     pixelLetter(x, ch, gx, gy, s, '#fff0a8', 1);
   });
@@ -1404,7 +1405,7 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
 // =====================================================================
 function settingRow(d, value, set) {
   // toggles are pixel switches; choices are steppers (arrow, value, arrow): tap steps on, Shift / the left end / Left steps back
-  const inner = d.type === 'toggle' ? [h('span.sw2', {}, h('i'), h('b', { text: value ? 'ON' : 'OFF' }))] : [h('span.arr', {}, icon('tril')), h('span.vt', { text: choiceLabel(d, value) }), h('span.arr', {}, icon('trir'))];
+  const inner = d.type === 'toggle' ? [h('span.sw2', {}, h('i'), h('b', { text: value ? 'On' : 'Off' }))] : [h('span.arr', {}, icon('tril')), h(`span.vt${choiceLabel(d, value).length > 12 ? '.long' : ''}`, { text: choiceLabel(d, value) }), h('span.arr', {}, icon('trir'))];
   const b = h(`button.val${d.type === 'toggle' ? '.toggle' : ''}`, { type: 'button', 'aria-label': `${d.label}: ${choiceLabel(d, value)}`, on: { click: (e) => {
     const r = b.getBoundingClientRect(), back = e.shiftKey || (d.type !== 'toggle' && e.clientX && e.clientX < r.left + r.width / 3);
     set(nextChoice(d, value, back ? -1 : 1)); sfx.click(); setTimeout(() => document.querySelector(`[data-key="${d.key}"] .val`)?.focus(), 0);
@@ -1424,6 +1425,7 @@ const SET_TABS = [
 ];
 function settingsBody(onChange) {
   const body = h('div.settings');
+  const details = detailsBar(body);
   let tabSel = SET_TABS.some(([id]) => id === settingsBody.last) ? settingsBody.last : 'look';
   let ruleMode = MODES.includes(settingsBody.mode) ? settingsBody.mode : 'quick';
   const setIt = (k, v) => { S[k] = v; save(); applySettings(); onChange?.(); paint(); };
@@ -1439,7 +1441,7 @@ function settingsBody(onChange) {
     settingsBody.last = tabSel; settingsBody.mode = ruleMode;
     const uDef = SETTINGS.find((d) => d.key === 'unlockAll');
     const card = h(`div.unlockcard${S.unlockAll ? '.on' : ''}`, {}, icon(S.unlockAll ? 'unlock' : 'key', 'huge'),
-      h('div.lab', {}, h('b', { text: 'Unlock everything' }), h('small', { text: S.unlockAll ? 'On: every world, captain, boss fight and marker is open in every mode. Your own progress is kept; turn this off to see it again.' : 'Open every world, captain, boss fight and Gauntlet marker right away, in every mode. Your own progress is kept.' })),
+      h('div.lab', {}, h('b', { text: 'Unlock everything' }), h('small', { text: S.unlockAll ? 'Everything is open. Your own progress is kept.' : 'Open every world, captain and boss now. Progress is kept.' })),
       settingRow(uDef, S.unlockAll, setUnlock).querySelector('.val'));
     card.dataset.key = 'unlockAll';
     const tabsRow = h('div.stabs2', { role: 'tablist' }, ...SET_TABS.map(([id, ic, label]) => { const b = btn(h('span.lab2', {}, icon(ic), h('span', { text: label })), () => { tabSel = id; paint(); body.querySelector('.stabs2 .on')?.focus(); }, tabSel === id ? 'tab on' : 'tab'); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tabSel === id ? 'true' : 'false'); return b; }));
@@ -1449,7 +1451,7 @@ function settingsBody(onChange) {
       for (const g of groups) {
         const rows = SETTINGS.filter((d) => d.group === g && d.key !== 'unlockAll');
         if (!rows.length) continue;
-        content.push(h('h4', { text: g === 'Hot-seat' ? 'Same device' : g }), h('div.setgrid', {}, ...rows.map((d) => {
+        content.push(groups.length > 1 ? h('h4', { text: g === 'Hot-seat' ? 'Same device' : g }) : null, h('div.setgrid', {}, ...rows.map((d) => {
           const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
           return settingRow(dd, S[d.key], (v) => setIt(d.key, v));
         })));
@@ -1463,7 +1465,7 @@ function settingsBody(onChange) {
       content.push(h('div.setgrid', {}, h('div.setrow', {}, h('div.lab', {}, h('b', { text: 'Wipe progress' }), h('small', { text: 'Forget campaign progress, unlocks, the Gauntlet best, your fleet and all settings on this device.' })),
         btn('Wipe…', () => { const m = modal(h('div.pause', {}, h('h2', { text: 'Wipe everything?' }), h('p', { text: 'This can\'t be undone.' }), btn('Yes, wipe it', () => { wipeProgress(); P = newProgress(); S = cleanSettings({}); applySettings(); m.close(); toast('Wiped.'); paint(); }, 'gold'), btn('No', () => m.close(), 'ghost'))); }, 'ghost'))));
     }
-    body.replaceChildren(card, tabsRow, h('div.sbody', {}, ...content));
+    body.replaceChildren(card, h('div.stabwrap', {}, tabsRow, h('div.sbody', {}, ...content)), details);
   }
   paint();
   return body;

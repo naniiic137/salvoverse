@@ -7,7 +7,7 @@
 
 import { MODE_RULES, SETTINGS, choiceLabel } from './settings.js';
 import { h, btn, modal } from './ui.js';
-import { icon } from './kit.js';
+import { icon, detailsBar } from './kit.js';
 import { worldById } from './data/worlds.js';
 import { powerById } from './data/powers.js';
 import { paintThumb } from './scenes.js';
@@ -91,7 +91,7 @@ function pickRow(def, value, set) {
       title: def.pick === 'power' && powerById(v) ? powerById(v).desc : label, on: { click: () => { m.close(); set(v); } } }, pic(v), h('small', { text: label }))));
     setTimeout(() => grid.querySelector('.pkcard.on')?.focus(), 0);
   };
-  const b = h('button.val.pickval', { type: 'button', 'aria-label': `${def.label}: ${choiceLabel(def, value)}`, on: { click: open } }, pic(value), h('span.vt', { text: choiceLabel(def, value) }));
+  const b = h('button.val.pickval', { type: 'button', 'aria-label': `${def.label}: ${choiceLabel(def, value)}`, on: { click: open } }, pic(value), h(`span.vt${choiceLabel(def, value).length > 12 ? '.long' : ''}`, { text: choiceLabel(def, value) }), h('span.arr', {}, icon('trir')));
   return h('div.setrow', { 'data-key': def.key }, h('div.lab', {}, h('b', { text: def.label }), h('small', { text: def.desc })), b);
 }
 
@@ -127,8 +127,10 @@ export function openSheet(o, after = null) {
     }).filter(Boolean));
   };
   paint();
+  // short labels in the sheet; the row you point at, move to or tap explains itself in the foot line
+  const done = btn('Done', () => m.close(), 'gold');
   const m = modal(h('div.popexp.rsheetbox', {}, h('h2', {}, h('span.plate', { text: o.sheetTitle || 'Game rules' })),
     o.note ? h('p.hint', { text: o.note }) : null, body,
-    h('div.row', {}, btn('Done', () => m.close(), 'gold'))), { cls: 'wide' });
+    h('div.sheetfoot', {}, detailsBar(body), done)), { cls: 'wide' });
   return m;
 }

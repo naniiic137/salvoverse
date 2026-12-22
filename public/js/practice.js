@@ -22,7 +22,7 @@ const CH = (key, label, desc, choices, def) => ({ key, label, desc, type: 'choic
 export const PRACTICE = [
   CH('world', 'World', 'Where to play.', WORLDS.map((w) => [w.id, w.name]), 'brinewake'),
   CH('size', 'Grid size', 'The world\'s own grid, or its layout on a square grid.', [['world', 'World\'s own'], [8, '8×8'], [10, '10×10'], [12, '12×12'], [14, '14×14']], 'world'),
-  CH('scene', 'Scenery', 'The picture behind the grids.', [['world', 'Same as the map'], ...WORLDS.map((w) => [w.id, w.name])], 'world'),
+  CH('scene', 'Scenery', 'The picture behind the grids.', [['world', 'The map\'s own'], ...WORLDS.map((w) => [w.id, w.name])], 'world'),
   T('hz_rocks', 'Rocks / asteroids', 'Keep the world\'s rocks.', true),
   T('hz_holes', 'Holes', 'Keep the holes (odd grid shapes).', true),
   T('hz_fog', 'Fog', 'Misses fade from your chart.', true),

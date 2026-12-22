@@ -1,4 +1,4 @@
-// The pixel UI kit, all drawn in code: wooden and brass 9-slice frames and chunky
+// The pixel UI kit, all drawn in code: thin-edged navy 9-slice frames and pixel
 // button skins (made once on a canvas and handed to the CSS as images), a 5×7
 // bitmap font for banners and floating words, pixel icons, the captain's RPG text
 // box with typewriter text, power cards with a tiny animated diagram, a segmented
@@ -9,66 +9,53 @@ import { powerById } from './data/powers.js';
 import { MECH_INFO, powerSentence, powerHow, powerDiagram, chargeInfo, CHARGE_RULE } from './explain.js';
 
 // ---------------------------------------------------------------- palette
+// "Sharp pixel RPG": dark navy panels, one thin gold edge, crisp pixel corners.
 export const PAL = {
-  ink: '#24140c', wood: '#6b3f22', woodL: '#8f5a32', woodD: '#4a2a16', grain: '#5a3319',
+  ink: '#060a14', wood: '#6b3f22', woodL: '#8f5a32', woodD: '#4a2a16', grain: '#5a3319',
   brass: '#c89a3c', brassL: '#f2d27a', brassD: '#7a5a1c', parch: '#f3e3bd', parchD: '#d9c08e',
-  teal: '#4fd8c0', red: '#d8483a', green: '#6ac04a', gold: '#f2c14e', night: '#1c1420',
+  teal: '#4fd8c0', red: '#d8483a', green: '#6ac04a', gold: '#f2c14e', night: '#0a1020',
+  navy: '#121a30', navy2: '#1b2644', navy3: '#26365e', slate: '#3a4d7c', edge: '#e2b04a', edgeL: '#ffd980',
 };
 
 const canvas = (w, hh) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; };
 const R = (x, X, Y, W, H, col) => { x.fillStyle = col; x.fillRect(X, Y, W, H); };
 
 // ---------------------------------------------------------------- 9-slice textures
-/** A wooden frame with brass corner plates (24×24, 8 px slices). */
-function woodFrame() {
-  const [c, x] = canvas(24, 24);
-  R(x, 0, 0, 24, 24, PAL.ink);
-  R(x, 1, 1, 22, 22, PAL.wood);
-  R(x, 1, 1, 22, 2, PAL.woodL); R(x, 1, 1, 2, 22, PAL.woodL);
-  R(x, 1, 21, 22, 2, PAL.woodD); R(x, 21, 1, 2, 22, PAL.woodD);
-  // grain that repeats every 8 px along the edges
-  for (let k = 0; k < 24; k += 8) { R(x, k + 2, 4, 3, 1, PAL.grain); R(x, k + 5, 19, 3, 1, PAL.grain); R(x, 4, k + 3, 1, 3, PAL.grain); R(x, 19, k + 5, 1, 3, PAL.grain); }
-  // brass bead on the inside, then a dark line
-  R(x, 6, 6, 12, 12, PAL.brass); R(x, 6, 6, 12, 1, PAL.brassL); R(x, 6, 6, 1, 12, PAL.brassL); R(x, 6, 17, 12, 1, PAL.brassD); R(x, 17, 6, 1, 12, PAL.brassD);
-  x.clearRect(7, 7, 10, 10); R(x, 7, 7, 10, 1, PAL.ink); R(x, 7, 7, 1, 10, PAL.ink); R(x, 7, 16, 10, 1, PAL.ink); R(x, 16, 7, 1, 10, PAL.ink);
-  x.clearRect(8, 8, 8, 8);
-  // corner plates with a rivet
-  for (const [cx, cy] of [[0, 0], [17, 0], [0, 17], [17, 17]]) {
-    R(x, cx, cy, 7, 7, PAL.ink); R(x, cx + 1, cy + 1, 5, 5, PAL.brass); R(x, cx + 1, cy + 1, 5, 1, PAL.brassL); R(x, cx + 1, cy + 5, 5, 1, PAL.brassD);
-    R(x, cx + 3, cy + 3, 1, 1, PAL.brassD); R(x, cx + 2, cy + 2, 1, 1, '#fff3c0');
-  }
+/**
+ * The one frame of the theme (5×5, 2 px slices, drawn at 2× = a 4 px border): a dark outline with
+ * cut pixel corners and one thin coloured edge inside it. The panel colour itself is the CSS
+ * background, so the light theme can change it. Cards use the same frame in a quieter colour.
+ */
+function edgeFrame(edge = PAL.edge, outline = PAL.ink) {
+  const [c, x] = canvas(5, 5);
+  R(x, 1, 0, 3, 1, outline); R(x, 1, 4, 3, 1, outline); R(x, 0, 1, 1, 3, outline); R(x, 4, 1, 1, 3, outline);
+  R(x, 1, 1, 3, 1, edge); R(x, 1, 3, 3, 1, edge); R(x, 1, 1, 1, 3, edge); R(x, 3, 1, 1, 3, edge);
   return c;
 }
-/** A thin brass frame for cards and plates (12×12, 4 px slices). */
-function brassFrame(base = PAL.brass, lit = PAL.brassL, dark = PAL.brassD) {
-  const [c, x] = canvas(12, 12);
-  R(x, 0, 0, 12, 12, PAL.ink); R(x, 1, 1, 10, 10, base);
-  R(x, 1, 1, 10, 1, lit); R(x, 1, 1, 1, 10, lit); R(x, 1, 10, 10, 1, dark); R(x, 10, 1, 1, 10, dark);
-  R(x, 3, 3, 6, 6, PAL.ink); x.clearRect(4, 4, 4, 4);
-  x.clearRect(0, 0, 1, 1); x.clearRect(11, 0, 1, 1); x.clearRect(0, 11, 1, 1); x.clearRect(11, 11, 1, 1);
+/** A sunken box for values and inputs (5×5, 2 px slices): dark top-left, a faint lit line bottom-right. */
+function wellFrame() {
+  const [c, x] = canvas(5, 5);
+  R(x, 1, 0, 3, 1, PAL.ink); R(x, 1, 4, 3, 1, PAL.ink); R(x, 0, 1, 1, 3, PAL.ink); R(x, 4, 1, 1, 3, PAL.ink);
+  R(x, 1, 1, 3, 1, '#04070f'); R(x, 1, 1, 1, 3, '#04070f'); R(x, 1, 3, 3, 1, PAL.slate); R(x, 3, 1, 1, 3, PAL.slate);
   return c;
 }
-/** A sunken well (for grids, inputs, logs): 8×8, 3 px slices. */
-function insetFrame() {
-  const [c, x] = canvas(8, 8);
-  R(x, 0, 0, 8, 8, PAL.ink); R(x, 1, 1, 6, 6, '#3a2418'); R(x, 1, 1, 6, 1, '#1a0e08'); R(x, 1, 1, 1, 6, '#1a0e08'); R(x, 1, 6, 6, 1, PAL.woodL); R(x, 6, 1, 1, 6, PAL.woodL);
-  x.clearRect(2, 2, 4, 4); x.clearRect(0, 0, 1, 1); x.clearRect(7, 0, 1, 1); x.clearRect(0, 7, 1, 1); x.clearRect(7, 7, 1, 1);
-  return c;
-}
-/** A chunky button skin: body, light top, deep bottom lip (12×12, 4 px slices, filled). down: pressed. */
-function buttonSkin(base, lit, dark, { down = false } = {}) {
+/**
+ * A pixel button skin (12×12, 4 px slices, filled; drawn at 2×): cut corners, a flat body, one lit
+ * line on top, a 2 px lip below. edge: an optional coloured outline (gold when hovered). down: pressed.
+ */
+function buttonSkin(base, lit, dark, { down = false, edge = null } = {}) {
   const [c, x] = canvas(12, 12);
   R(x, 1, 0, 10, 12, PAL.ink); R(x, 0, 1, 12, 10, PAL.ink);
-  if (down) { R(x, 1, 2, 10, 9, base); R(x, 1, 2, 10, 1, dark); R(x, 1, 2, 1, 9, dark); }
-  else { R(x, 1, 1, 10, 8, base); R(x, 1, 1, 10, 1, lit); R(x, 1, 1, 1, 8, lit); R(x, 2, 2, 1, 1, '#ffffff'); R(x, 1, 9, 10, 2, dark); R(x, 10, 1, 1, 8, dark); }
+  if (down) { R(x, 1, 2, 10, 9, base); R(x, 1, 2, 10, 1, dark); }
+  else { R(x, 1, 1, 10, 9, base); R(x, 2, 1, 8, 1, lit); R(x, 1, 9, 10, 2, dark); }
+  if (edge) { R(x, 1, down ? 2 : 1, 10, 1, edge); R(x, 1, down ? 2 : 1, 1, down ? 9 : 8, edge); R(x, 10, down ? 2 : 1, 1, down ? 9 : 8, edge); R(x, 1, down ? 10 : 8, 10, 1, edge); }
   return c;
 }
-/** A banner ribbon / name plate (16×12, 5 px slices, filled). */
-function plateSkin(base, lit, dark) {
+/** A name plate / title plate (16×12, 5 px slices, filled): the panel look with a coloured edge, or a solid colour. */
+function plateSkin(base, edge, dark) {
   const [c, x] = canvas(16, 12);
   R(x, 0, 1, 16, 10, PAL.ink); R(x, 1, 0, 14, 12, PAL.ink);
-  R(x, 1, 1, 14, 10, base); R(x, 1, 1, 14, 2, lit); R(x, 1, 9, 14, 2, dark);
-  for (const X of [2, 13]) { R(x, X, 5, 1, 1, PAL.ink); R(x, X, 4, 1, 1, lit); }
+  R(x, 1, 1, 14, 10, edge); R(x, 2, 2, 12, 8, base); R(x, 2, 9, 12, 1, dark);
   return c;
 }
 /** A ribbon with swallowtail ends (24×16, 7 px end slices, 5 px top/bottom, filled): the turn ribbon. */
@@ -90,9 +77,9 @@ function ribbonSkin(base, lit, dark) {
   return c;
 }
 /** A tab (top rounded, open bottom). */
-function tabSkin(base, lit, dark) {
+function tabSkin(base, edge) {
   const [c, x] = canvas(12, 12);
-  R(x, 1, 0, 10, 12, PAL.ink); R(x, 0, 1, 12, 11, PAL.ink); R(x, 1, 1, 10, 11, base); R(x, 1, 1, 10, 1, lit); R(x, 1, 1, 1, 11, lit); R(x, 10, 1, 1, 11, dark);
+  R(x, 1, 0, 10, 12, PAL.ink); R(x, 0, 1, 12, 11, PAL.ink); R(x, 1, 1, 10, 11, edge); R(x, 2, 2, 8, 10, base);
   return c;
 }
 /** The scan-line filter tile. */
@@ -104,31 +91,34 @@ export function installSkins(root = document.documentElement) {
   if (made) return;
   made = true;
   const set = (k, c) => root.style.setProperty(k, `url(${c.toDataURL('image/png')})`);
-  set('--sk-wood', woodFrame());
-  set('--sk-brass', brassFrame());
-  set('--sk-steel', brassFrame('#8a8fa8', '#c8ccdc', '#4a4e68'));
-  set('--sk-red', brassFrame('#c8483a', '#ff8a6a', '#6a1a14'));
-  set('--sk-teal', brassFrame('#3fb8a0', '#9ff0de', '#1a5a50'));
-  set('--sk-inset', insetFrame());
-  set('--sk-btn', buttonSkin('#8f5a32', '#c48a52', '#4a2a16'));
-  set('--sk-btn-hover', buttonSkin('#a36a3c', '#dca06a', '#5a3420'));
-  set('--sk-btn-down', buttonSkin('#7a4a28', '#c48a52', '#3a2010', { down: true }));
-  set('--sk-gold', buttonSkin('#f2c14e', '#fff0a8', '#a8731a'));
-  set('--sk-gold-hover', buttonSkin('#ffd46a', '#fff8c8', '#b8832a'));
-  set('--sk-gold-down', buttonSkin('#e0a838', '#fff0a8', '#8a5a10', { down: true }));
-  set('--sk-teal-btn', buttonSkin('#3fb8a0', '#a8f8e8', '#1a5a50'));
-  set('--sk-teal-down', buttonSkin('#35a08a', '#a8f8e8', '#124a40', { down: true }));
-  set('--sk-red-btn', buttonSkin('#c8483a', '#ff9a7a', '#6a1a14'));
-  set('--sk-ghost', buttonSkin('#4a3428', '#6a4c3a', '#2a1a12'));
-  set('--sk-ghost-down', buttonSkin('#3a281e', '#6a4c3a', '#20140c', { down: true }));
-  set('--sk-plate', plateSkin('#c89a3c', '#f2d27a', '#7a5a1c'));
-  set('--sk-plate-red', plateSkin('#b8382c', '#ff7a5a', '#5a140e'));
-  set('--sk-plate-teal', plateSkin('#2f9a88', '#8fe8d4', '#14504a'));
+  // frames: panels (gold edge), cards (quiet slate edge), picked cards (gold), boss / danger (red)
+  set('--sk-panel', edgeFrame());
+  set('--sk-card', edgeFrame('#34477a'));
+  set('--sk-pick', edgeFrame(PAL.edgeL));
+  set('--sk-steel', edgeFrame('#8a8fa8'));
+  set('--sk-red', edgeFrame('#e0604a'));
+  set('--sk-teal', edgeFrame(PAL.edgeL));
+  set('--sk-inset', wellFrame());
+  // buttons: navy, gold edge on hover; gold for the main action; green for on; red; quiet ghost
+  set('--sk-btn', buttonSkin('#24345c', '#3a5088', '#0e1630'));
+  set('--sk-btn-hover', buttonSkin('#2c3f6e', '#4a62a0', '#0e1630', { edge: PAL.edge }));
+  set('--sk-btn-down', buttonSkin('#1d2a4c', '#3a5088', '#0e1630', { down: true, edge: PAL.edge }));
+  set('--sk-gold', buttonSkin('#e8b84a', '#ffe08a', '#8a5a14'));
+  set('--sk-gold-hover', buttonSkin('#f6c95c', '#fff0b0', '#8a5a14'));
+  set('--sk-gold-down', buttonSkin('#d8a43a', '#ffe08a', '#7a4a10', { down: true }));
+  set('--sk-teal-btn', buttonSkin('#2fa07a', '#6fe0b4', '#10503a'));
+  set('--sk-teal-down', buttonSkin('#278a68', '#6fe0b4', '#0c4030', { down: true }));
+  set('--sk-red-btn', buttonSkin('#c0443a', '#ff8a70', '#5a1410'));
+  set('--sk-ghost', buttonSkin('#162038', '#24345a', '#0a1022'));
+  set('--sk-ghost-down', buttonSkin('#111a30', '#24345a', '#0a1022', { down: true, edge: PAL.edge }));
+  set('--sk-plate', plateSkin(PAL.navy, PAL.edge, '#0c1224'));
+  set('--sk-plate-red', plateSkin('#a8362c', '#ff8a6a', '#5a140e'));
+  set('--sk-plate-teal', plateSkin('#1f7a62', '#6fe0b4', '#0c4030'));
   set('--sk-rib-gold', ribbonSkin('#e8b440', '#ffe08a', '#a8731a'));
   set('--sk-rib-teal', ribbonSkin('#2f9a88', '#8fe8d4', '#14504a'));
   set('--sk-rib-red', ribbonSkin('#b8382c', '#ff7a5a', '#5a140e'));
-  set('--sk-tab', tabSkin('#6b3f22', '#8f5a32', '#4a2a16'));
-  set('--sk-tab-on', tabSkin('#f2c14e', '#fff0a8', '#a8731a'));
+  set('--sk-tab', tabSkin('#0f172c', '#2e3f68'));
+  set('--sk-tab-on', tabSkin(PAL.navy, PAL.edge));
   set('--sk-scan', scanTile());
   for (const name of Object.keys(ICONS)) set(`--ic-${name}`, iconCanvas(name, 1));
 }
@@ -374,6 +364,33 @@ export function controlsBar(items, { touch = [] } = {}) {
   };
   paint();
   bar._repaint = paint;
+  return bar;
+}
+
+// ---------------------------------------------------------------- details on demand
+/**
+ * The details line at the foot of a menu: menus show short labels only, and the row you point at,
+ * move to (keyboard / controller) or tap explains itself here (its label and its description, the
+ * row's `.lab small` text or its data-desc). root: the element whose rows it explains. → the line.
+ */
+export function detailsBar(root, idle = 'Point at a setting, or move to it, to see what it does.') {
+  const bar = h('div.details.idle', { 'aria-live': 'polite' });
+  let lit = null;
+  const rest = () => bar.replaceChildren(icon('help'), h('span', { text: idle }));
+  const show = (row) => {
+    const desc = row.dataset.desc || row.querySelector('.lab small')?.textContent || '';
+    const label = row.dataset.label || row.querySelector('.lab b')?.textContent || '';
+    if (!desc) return;
+    if (lit && lit !== row) lit.classList.remove('lit');
+    lit = row; row.classList.add('lit');
+    bar.classList.remove('idle');
+    bar.replaceChildren(icon('help'), h('span', {}, label ? h('b', { text: label }) : null, desc));
+  };
+  const pick = (e) => { const row = e.target?.closest?.('.setrow, [data-desc]'); if (row && root.contains(row)) show(row); };
+  root.addEventListener('focusin', pick);
+  root.addEventListener('mouseover', pick);
+  root.addEventListener('click', pick);
+  rest();
   return bar;
 }
 
