@@ -45,3 +45,8 @@ test('the light theme keeps light text on the parts that stay navy', () => {
   assert.ok(m);
   for (const part of ['.plate', '.btn', '.details', '.vstage', '.pcard', '.gw', '.log', '.fboard']) assert.ok(m[1].includes(part), part);
 });
+
+test('the top bar\'s backdrop never catches taps (it once covered the whole placement screen on phones)', () => {
+  assert.match(css, /header\.top::before \{[^}]*pointer-events: none/);
+  assert.doesNotMatch(css, /header\.top \{[^}]*position: static/);
+});

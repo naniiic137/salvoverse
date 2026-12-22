@@ -120,7 +120,7 @@ button:focus { outline: none; }
 
 /* ---------- the top bar of a screen: a solid strip, so nothing scrolls under it unseen ---------- */
 header.top { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; padding: 6px 8px; margin: 0 -8px; }
-header.top::before { content: ''; position: absolute; inset: 0 0 0 0; z-index: -1; background: var(--strip); border-bottom: 2px solid #b8913c; opacity: var(--hdr, 0); transition: opacity 0.15s; }
+header.top::before { content: ''; position: absolute; inset: 0 0 0 0; z-index: -1; pointer-events: none; background: var(--strip); border-bottom: 2px solid #b8913c; opacity: var(--hdr, 0); transition: opacity 0.15s; }
 #app.scrolled header.top::before { --hdr: 1; }
 header.top h2 { flex: 1; display: flex; justify-content: center; }
 header.top h2 .plate { font: 400 var(--h-l)/1 var(--pixel); letter-spacing: 2px; text-transform: uppercase; color: var(--head); padding: 2px 12px 4px; }
@@ -608,6 +608,9 @@ canvas.grid:focus { outline: none; }
 .modal { width: min(640px, 100%); max-height: calc(100% - 8px); overflow-y: auto; padding: 12px 18px 14px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; }
 .modal-back.hide { background: var(--night); }
 .pause, .setmodal { display: flex; flex-direction: column; gap: 10px; align-items: stretch; text-align: center; }
+/* Settings from the pause menu: as wide as the settings screen (all tabs in view, no label under a control) */
+.modal-back.setm .modal { width: min(1320px, 100%); }
+.setmodal .settings { text-align: left; }
 .modal .pause { border: 0; box-shadow: none; background: none; }
 .modal h2 { display: flex; justify-content: center; }
 .modal h2 .plate, .pkbox h2 .plate { font: 400 var(--h-l)/1 var(--pixel); letter-spacing: 2px; text-transform: uppercase; padding: 2px 12px 4px; }
@@ -806,7 +809,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .capgrid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .placewrap .cv { min-height: 0; height: min(calc(86vw * var(--ar, 1)), 42vh); flex: none; }
   /* the grid, tray, tools and Ready! fit one phone screen: no scrolling while you place */
-  .place header.top { position: static; }
+  .place header.top { position: relative; }
   .placewrap { gap: 8px; }
   .place .gridbox .gwhead, .place .side .who { display: none; }
   .place .status { font-size: var(--t-s); line-height: 1.1; min-height: 2.2em; }

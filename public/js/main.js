@@ -1494,7 +1494,7 @@ function settingsScreen(back) {
   show('settings', h('div.screen.settingsS', {}, header('Settings', back), settingsBody(),
     ctl([[['Up', 'Down'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Enter'], 'Change', 'A'], backKeys], [['Tap', 'Change'], ['Tap left end', 'Step back']])));
 }
-function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', {}, h('span.plate', { text: 'Settings' })), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose }); }
+function settingsModal(onClose) { const m = modal(h('div.setmodal', {}, h('h2', {}, h('span.plate', { text: 'Settings' })), settingsBody(), btn('Done', () => m.close(), 'gold')), { onClose, cls: 'wide.setm' }); }
 
 function howtoBody() {
   const sec = (t, ...p) => h('section', {}, h('h3', { text: t }), ...p.map((x) => (typeof x === 'string' ? h('p', { text: x }) : x)));
