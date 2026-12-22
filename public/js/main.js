@@ -976,7 +976,7 @@ function battleScreen(session) {
     const fpw = vv.boss ? powerById(session.boss?.power) : powerById(vv.foe.power);
     const fci = vv.boss ? { short: vv.boss.pending ? 'Next turn!' : `In ${Math.max(0, vv.boss.next)}`, fill: vv.boss.pending ? 1 : 1 - Math.max(0, vv.boss.next) / Math.max(1, session.boss?.every || 5), state: vv.boss.pending ? 'ready' : 'charging', text: vv.boss.pending ? 'It lands next turn: see the red squares on your grid.' : `Phase ${vv.boss.phase} · tier ${vv.boss.tier}` }
       : chargeInfo(vv.foe, vv.rules, perTurn());
-    foeInfo.replaceChildren(h('span.pwline', {}, fpw ? icon(MECH_INFO[fpw.mech].icon) : null, h('b', { text: fpw ? fpw.name : 'No power' }), h('span.st', { text: fci.short })), foeMeter, h('span.sub', { text: fci.text }));
+    foeInfo.replaceChildren(h('span.pwline', {}, fpw ? icon(MECH_INFO[fpw.mech].icon) : null, h('b', { text: fpw ? fpw.name : 'No power' }), h('span.st', { text: fci.short })), foeMeter, h('span.sub', { text: !vv.boss && fci.state === 'ready' ? 'Ready: they can use it any turn' : fci.text }));
     foeMeter._set(fci.fill, fpw ? Math.min(8, vv.foe.need || fpw.cost || 5) : 1, fci.state);
     rotBtn.hidden = !(powerMode && pw?.rot);
     cancelBtn.hidden = !powerMode;

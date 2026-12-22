@@ -444,8 +444,10 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .setgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 
 /* ---------- captains ---------- */
-.capwrap { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 14px; align-items: start; }
-.capgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
+/* the captains and the picked one's card sit together in the middle, also when a world has only two captains */
+.capwrap { display: grid; grid-template-columns: minmax(0, max-content) 460px; justify-content: center; gap: 14px; align-items: start; }
+.capgrid { display: flex; flex-wrap: wrap; gap: 8px; }
+.capcard { width: 156px; }
 .capcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 2px; cursor: pointer; min-width: 0; color: var(--ink);
   border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper-2); background-clip: padding-box; }
 .capcard .sprite { background: radial-gradient(circle at 50% 75%, rgba(255, 220, 150, 0.25), transparent 65%); }
@@ -453,7 +455,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .capcard small { font-size: var(--t-s); line-height: 1; text-align: center; display: flex; gap: 4px; align-items: center; }
 .capcard.on { border-image-source: var(--sk-pick); background: var(--paper-3); }
 .capcard.guest { opacity: 0.9; }
-.capdetail { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 8px; padding: 2px 4px; }
+.capdetail { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
 .capdetail .stage3 { display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 120px; background: linear-gradient(transparent 60%, rgba(0, 0, 0, 0.15) 60%); }
 .capdetail .txt { display: flex; flex-direction: column; gap: 6px; }
 .capdetail h3 { font-size: var(--t-s); }
@@ -611,6 +613,7 @@ canvas.grid:focus { outline: none; }
 /* Settings from the pause menu: as wide as the settings screen (all tabs in view, no label under a control) */
 .modal-back.setm .modal { width: min(1320px, 100%); }
 .setmodal .settings { text-align: left; }
+.modal .hidebox { border: 0; box-shadow: none; background: none; max-width: none; }
 .modal .pause { border: 0; box-shadow: none; background: none; }
 .modal h2 { display: flex; justify-content: center; }
 .modal h2 .plate, .pkbox h2 .plate { font: 400 var(--h-l)/1 var(--pixel); letter-spacing: 2px; text-transform: uppercase; padding: 2px 12px 4px; }
@@ -806,7 +809,9 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .capwrap, .placewrap { grid-template-columns: minmax(0, 1fr); }
   .capdetail { position: static; order: -1; }
   .capdetail .stage3 { min-height: 0; }
-  .capgrid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .capwrap { justify-content: stretch; }
+  .capgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .capcard { width: auto; }
   .placewrap .cv { min-height: 0; height: min(calc(86vw * var(--ar, 1)), 42vh); flex: none; }
   /* the grid, tray, tools and Ready! fit one phone screen: no scrolling while you place */
   .place header.top { position: relative; }
@@ -1041,7 +1046,8 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
 @media (max-width: 759px) {
   .fleetpanel .fpship { justify-content: center; }
   .fleetpanel .fplab { position: absolute; right: -2px; bottom: -3px; padding: 0 2px; background: rgba(6, 10, 20, 0.85); }
-  .fleetpanel .fpship.sunk .fplab { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); }
+  /* a dim ship with a red line through it says "sunk"; the word is wider than a small ship and ran into the next one */
+  .fleetpanel .fpship.sunk .fplab { display: none; }
   .fpship.sunk::after { bottom: 0; }
 }
 /* battle: a toast ("X uses Double Broadside!") takes the turn banner's place for a moment, so it covers nothing */

@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ICON_NAMES, iconDots, PAL } from '../public/js/kit.js';
-import { SETTINGS, SET_LAYOUT } from '../public/js/settings.js';
-import { shotTimes } from '../public/js/explain.js';
+import { SETTINGS, SET_LAYOUT, cleanSettings } from '../public/js/settings.js';
+import { shotTimes, PACE } from '../public/js/explain.js';
 
 const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
@@ -49,4 +49,17 @@ test('the light theme keeps light text on the parts that stay navy', () => {
 test('the top bar\'s backdrop never catches taps (it once covered the whole placement screen on phones)', () => {
   assert.match(css, /header\.top::before \{[^}]*pointer-events: none/);
   assert.doesNotMatch(css, /header\.top \{[^}]*position: static/);
+});
+
+test('settings saved by 0.3.0 keep their values, and every speed gives sane times with every timing row', () => {
+  // what 0.3.0 stored (its keys and a non-default value for each kind of row that touches speed)
+  const old = { pace: 'relaxed', aiSpeed: 900, animSpeed: 1.6, confirm: false, bigText: true, theme: 'dark' };
+  const s = cleanSettings(old);
+  for (const k of Object.keys(old)) assert.equal(s[k], old[k], k);
+  for (const k of ['aimTime', 'wordTime', 'turnPause']) assert.equal(s[k], 'pace', `${k} follows Speed until it is changed`);
+  for (const pace of Object.keys(PACE)) for (const aiSpeed of [0, 500, 900]) for (const aimTime of ['pace', 0, 900]) for (const wordTime of ['pace', 600, 1600]) for (const turnPause of ['pace', 0, 600]) {
+    const t = shotTimes(cleanSettings({ pace, aiSpeed, aimTime, wordTime, turnPause }));
+    for (const [k, v] of Object.entries(t)) assert.ok(Number.isFinite(v) && v >= 0 && v <= 4000, `${pace} ${k} ${v}`);
+    if (aimTime !== 'pace') assert.equal(t.aim, aimTime);
+  }
 });
