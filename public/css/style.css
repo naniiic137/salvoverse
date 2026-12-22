@@ -851,18 +851,28 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .galcount { margin-bottom: 6px; }
   .frow .btn.tiny { min-width: 36px; }
   .galtop .unlockbtn { margin-left: 0; }
-  .unlockcard { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 4px 6px; }
-  .unlockcard .val { grid-column: 1 / -1; justify-self: end; }
-  .unlockcard .lab small { font-size: var(--t-s); }
-  .stabs2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 0; }
-  .stabs2 .btn { font-size: var(--t-s); padding: 0 2px; min-height: 44px; line-height: 1.2; border-bottom-width: 8px; }
-  .sbody { border-width: 4px; border-image-width: 4px; padding: 4px 6px; }
-  .ptabs .btn, .stabs2 .btn { flex: 1; padding: 0 2px 2px; font-size: var(--t-s); }
+  .unlockcard { gap: 6px 10px; padding: 2px 6px 2px 8px; }
+  .unlockcard .ico.huge { width: 30px; height: 30px; }
+  /* tabs on a phone: one sliding row */
+  .stabs2, .ptabs { display: flex; overflow-x: auto; scrollbar-width: none; gap: 3px; padding: 0 4px; }
+  .stabs2 .btn, .ptabs .btn { flex: none; padding: 0 10px 4px; font-size: var(--t-b); }
   .ptabs .btn .ico, .stabs2 .btn .ico { display: none; }
+  .sbody { columns: 1; padding: 6px 8px; }
+  /* rows on a phone: a narrower control */
+  .val { width: 176px; grid-template-columns: 30px minmax(0, 1fr) 30px; }
+  .val .arr { width: 30px; height: 30px; }
+  .val .arr .ico { width: 22px; height: 22px; }
+  .val.toggle { width: auto; }
+  .val .vt { white-space: normal; overflow: visible; line-height: 0.95; font-size: var(--t-b); padding: 2px 0; }
+  .val .vt.long, .val.pickval .vt { font-size: var(--t-s); }
+  .unlockcard .lab small { white-space: normal; }
+  .val.pickval { grid-template-columns: auto minmax(0, 1fr) 30px; }
+  .setrow { gap: 8px; padding-left: 6px; }
+  .sheetfoot { grid-template-columns: 1fr; }
+  .sheetfoot .btn { min-width: 0; }
   .setfoot.solo { display: grid; justify-items: stretch; }
   .ptabs .btn.go.top { display: none; }
-  .pbody .setrow .lab small, .setgrid .setrow .lab small { display: none; }
-  .pbody .setrow, .setgrid .setrow { padding: 4px 2px; }
+  .pbody .setrow, .setgrid .setrow { padding: 3px 2px 3px 6px; }
   .practiceS .vstage { min-height: 0; }
   .bossi { flex: 0 0 44px; }
   .lobbywrap { grid-template-columns: 1fr; }
@@ -880,7 +890,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .rulesbar .rchips { grid-column: 1 / -1; grid-row: 2; }
   .vnote { font-size: var(--t-s); line-height: 1.05; }
   .mystery span { font-size: 22px; }
-  .rsheet { grid-template-columns: 1fr; }
+  .rsheet { columns: 1; }
   .pkwrap { grid-template-columns: 1fr; }
   .pkdetail { order: -1; }
   .pkbig { min-height: 0; }
