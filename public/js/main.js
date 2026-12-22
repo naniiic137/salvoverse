@@ -26,7 +26,8 @@ import { createScene, titleShip, paintMap, MAP, paintThumb } from './scenes.js';
 import { rulesPanel } from './rulespanel.js';
 import { worldStrip, versusStage, pickCaptain, worldTile } from './setup.js';
 import { galleryScreen } from './gallery.js';
-import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, paceOf, TEXT_CPS, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
+import { fleetPanel } from './fleetview.js';
+import { MECH_INFO, needsTarget, powerSentence, chargeInfo, powerResult, HAZARDS, hazardsIn, MARKER_LEGEND, TEXT_CPS, shotTimes, turnBanner, LESSONS, BOSS_LESSON, TUTORIAL_MATCH, createCoach, CHARGE_RULE } from './explain.js';
 
 // ---------- state that lasts ----------
 let P = loadProgress();
@@ -46,7 +47,6 @@ installSkins();
 applySettings();
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const motion = () => (reduced() ? 'still' : S.motion);
-const pace = () => paceOf(S);
 /** A captain's portrait canvas for the text box. */
 const face = (id) => { const c = id?.startsWith?.('boss-') ? bossSprite(id.slice(5), 2) : capSprite(id, 2); return c; };
 const cps = () => TEXT_CPS[S.textSpeed] ?? 45;
@@ -872,11 +872,11 @@ function battleScreen(session) {
   const v = () => session.view;
   const myTurn = () => !locked && v().mine && !session.over() && performance.now() >= busyTill;
   const coach = session.coach || null;
-  const P_ = () => pace();
+  const P_ = () => shotTimes(S); // every beat of a shot, from Speed and its fine-tune rows (explain.js)
   // online: where you point goes out (throttled), where they point is drawn on Your fleet
   const aimTx = x.sendAim && S.shareAim ? createAimThrottle(x.sendAim) : null;
   const remote = createRemoteAim({ tween: S.anim !== 'off' && !reduced() });
-  const beat = () => P_().beat / S.animSpeed;
+  const beat = () => P_().beat;
 
   // ----- captains: the enemy on the left, you on the right -----
   const vv0 = v();
@@ -899,9 +899,16 @@ function battleScreen(session) {
   helpBtn.setAttribute('aria-label', 'Legend: markers, hazards and powers');
   // ----- grids -----
   const foeCv = h('canvas.grid', { tabindex: '0', 'data-first': '', 'aria-label': 'Enemy waters: arrows aim, Enter fires, P power, Tab switches grid' }), meCv = h('canvas.grid');
-  const foeFleet = h('div.fleetlist'), myFleet = h('div.fleetlist');
-  const foeWrap = h('section.gw.foe', {}, h('div.gwhead', {}, h('span.plate.red', { text: 'Enemy waters' })), h('div.cv', {}, foeCv), foeFleet);
-  const meWrap = h('section.gw.me', {}, h('div.gwhead', {}, h('span.plate.teal', { text: 'Your fleet' })), h('div.cv', {}, meCv), myFleet);
+  // the ships left on each side, big, under each grid (fleetview.js)
+  const foeFleet = fleetPanel('foe', { short: isPhone }), myFleet = fleetPanel('me', { short: isPhone });
+  const foeWrap = h('section.gw.foe', {}, h('div.gwhead', {}, h('span.plate.red', { text: 'Enemy waters' }), foeFleet.count), h('div.cv', {}, foeCv), foeFleet.el);
+  const meWrap = h('section.gw.me', {}, h('div.gwhead', {}, h('span.plate.teal', { text: 'Your fleet' }), myFleet.count), h('div.cv', {}, meCv), myFleet.el);
+  function fitFleets() {
+    for (const p of [foeFleet, myFleet]) {
+      const cs = getComputedStyle(p.el), w = p.el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      if (w > 0) p.fit(w, parseFloat(cs.getPropertyValue('--fph')) || 60, { min: isPhone() ? 5 : 8, max: isPhone() ? 14 : 22, labH: isPhone() ? 0 : parseFloat(cs.getPropertyValue('--fpfont')) || 16, gap: isPhone() ? 4 : 8, pad: 2 });
+    }
+  }
   const tabs = h('div.tabs', {}, btn('Enemy waters', () => setTab('foe'), 'tab'), btn('Your fleet', () => setTab('me'), 'tab'));
   const foeBoard = createBoard(foeCv, { onCell: (cx, cy) => tapFoe(cx, cy), onHover: (c) => { hover = c; if (c) cursor = c; }, onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
   const meBoard = createBoard(meCv, { onCell: (cx, cy) => x.tapMine?.(cx, cy), onSwipe: (d) => S.swipe && setTab(d > 0 ? 'me' : 'foe') });
@@ -926,6 +933,7 @@ function battleScreen(session) {
   el.style.setProperty('--ar', String((g.h + 0.9) / (g.w + 0.9)));
   function fit() {
     foeBoard.fit(world, S.labels); meBoard.fit(world, S.labels);
+    fitFleets();
     // the log grows into any room left above the controls bar (whole lines only, 2 to 7), so no empty band
     logBox.style.removeProperty('--lines');
     requestAnimationFrame(() => {
@@ -976,9 +984,8 @@ function battleScreen(session) {
     if (powerMode) aimText.textContent = isPhone()
       ? `${pw.name}: ${powerSentence(pw)} Tap a cell, then tap it again to use it${pw.rot ? ' · Turn switches row/column' : ''}.`
       : `${pw.name}: ${powerSentence(pw)} Pick a cell in Enemy waters${pw.rot ? ' · Turn (R) switches row/column' : ''} · Esc cancels.`;
-    const fl = (box, list) => box.replaceChildren(...list.map((s) => h(`span.fs${s.sunk ? '.sunk' : ''}`, { title: `${s.name}${s.sunk ? ' (sunk)' : ''}` }, shipPic(s.id, isPhone() ? 7 : 9))));
-    fl(foeFleet, vv.foe.fleet);
-    fl(myFleet, vv.me.ships);
+    const a = foeFleet.update(vv.foe.fleet, false), b = myFleet.update(vv.me.ships, true);
+    if (a || b) fitFleets();
     if (ready && !paintHud.saidReady) { paintHud.saidReady = true; coachSay('power-ready'); }
     if (!ready) paintHud.saidReady = false;
   }
@@ -1127,7 +1134,7 @@ function battleScreen(session) {
       else if (e.k === 'skip') setTimeout(() => pushLog(shared ? `${who(e.by)} loses this turn (the decoy).` : e.by === session.seat ? 'You lose this turn (the decoy).' : `${session.names[e.by]} loses this turn (the decoy).`, 'warn'), at);
       else if (e.k === 'turn') turnChanged = true;
     }
-    busyTill = now + delay + (myAction ? beat() * 0.3 : 0);
+    busyTill = now + delay + (myAction ? P_().turn : 0);
     paintHud();
     setTimeout(paintHud, delay + 30);
     if (session.over()) {
@@ -1137,8 +1144,8 @@ function battleScreen(session) {
       setTimeout(() => { if (talkingNow()) { const wait = () => (talkingNow() ? setTimeout(wait, 300) : session.finish()); wait(); } else session.finish(); }, delay + 200 + P_().banner * 1.6);
       return;
     }
-    if (turnChanged) setTimeout(() => onTurnStart(), delay + beat() * 0.3);
-    setTimeout(() => session.afterPlay(), delay + beat() * 0.3 + 60);
+    if (turnChanged) setTimeout(() => onTurnStart(), delay + P_().turn);
+    setTimeout(() => session.afterPlay(), delay + P_().turn + 60);
     void by;
   }
   /**
@@ -1187,7 +1194,7 @@ function battleScreen(session) {
   /** The computer's turn: it thinks, its crosshair closes in on your grid, then it fires. */
   function aiTurn(fn) {
     clearTimeout(aiTimer);
-    const think = x.think ? x.think() : S.aiSpeed === 0 ? 60 : P_().think * (S.aiSpeed / 500) + 120;
+    const think = x.think ? x.think() : P_().think;
     aiTimer = setTimeout(() => {
       if (paused || talkingNow() || x.hold?.() || cur.name !== 'battle') { if (cur.name === 'battle') aiTurn(fn); return; }
       fn((a) => {
