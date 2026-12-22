@@ -1051,3 +1051,10 @@ body:has(.screen.battle):has(#toast.show) .battle .turnline { visibility: hidden
 @media (max-width: 380px) { body:has(.screen.battle) #toast { max-width: calc(100% - 16px); width: max-content; } }
 /* the results on a 720 px tall window: a little tighter, so nothing scrolls */
 @media (min-width: 760px) and (max-height: 760px) { .screen.result { gap: 6px; } }
+/* Bigger text on phones: the title and the battle still fit */
+@media (max-width: 759px) {
+  :root.big .title .logo .sub { font-size: var(--t-b); }
+  :root.big .title .hero .bubble { max-width: 230px; font-size: var(--t-s); }
+  :root.big .log { --lh: 22px; }
+}
+@media (max-width: 759px) and (max-height: 700px) { :root.big .battle .gw .cv { height: min(calc(86vw * var(--ar, 1)), calc(100vh - 444px)); } }
