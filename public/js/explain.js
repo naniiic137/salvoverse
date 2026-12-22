@@ -227,13 +227,38 @@ export const MARKER_LEGEND = [
 ];
 
 // ---------------------------------------------------------------- speed
-/** The Speed setting: how long each beat of a shot lasts (ms) and how long the computer thinks. */
+/**
+ * The Speed setting: how long each beat of a shot lasts (ms) and how long the computer thinks.
+ * aim: the computer's crosshair on your grid before it fires · beat: one shot (splash, word, log line) ·
+ * think: the computer's pause before aiming · banner: the end-of-match banner · float: the HIT!/MISS word.
+ * 22/12: Calm (the default) made snappier (a whole exchange ~3.8 s → ~2.5 s); the old Calm lives on as Relaxed; Rapid added.
+ */
 export const PACE = {
-  calm: { label: 'Calm', aim: 650, beat: 900, think: 900, banner: 1400, float: 1300 },
-  normal: { label: 'Normal', aim: 350, beat: 520, think: 500, banner: 1000, float: 1000 },
+  relaxed: { label: 'Relaxed', aim: 650, beat: 900, think: 900, banner: 1400, float: 1300 },
+  calm: { label: 'Calm', aim: 420, beat: 600, think: 520, banner: 1100, float: 1050 },
+  normal: { label: 'Normal', aim: 280, beat: 420, think: 340, banner: 900, float: 900 },
   fast: { label: 'Fast', aim: 120, beat: 220, think: 180, banner: 650, float: 700 },
+  rapid: { label: 'Rapid', aim: 60, beat: 140, think: 60, banner: 500, float: 600 },
 };
 export const paceOf = (s) => PACE[s?.pace] || PACE.calm;
+/** A choice that is a number of ms, or 'pace' (follow Speed). */
+const msOr = (v, fallback) => (typeof v === 'number' && v >= 0 ? v : fallback);
+/**
+ * Every beat of a shot in ms, from the settings (Speed, Animation speed, Computer speed and the three fine-tune rows).
+ * → { aim, beat, think, banner, float, turn }: turn = the pause after a turn before the other side starts.
+ */
+export function shotTimes(s = {}) {
+  const p = paceOf(s), k = Number(s.animSpeed) > 0 ? Number(s.animSpeed) : 1;
+  const beat = p.beat / k;
+  return {
+    aim: msOr(s.aimTime, p.aim),
+    beat,
+    think: s.aiSpeed === 0 ? 60 : p.think * ((Number.isFinite(s.aiSpeed) ? s.aiSpeed : 500) / 500) + 120,
+    banner: p.banner,
+    float: msOr(s.wordTime, p.float),
+    turn: msOr(s.turnPause, beat * 0.3),
+  };
+}
 /** Text speed: characters a second for the captain's text box (0 = all at once). */
 export const TEXT_CPS = { slow: 24, normal: 45, fast: 90, instant: 0 };
 

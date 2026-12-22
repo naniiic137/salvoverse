@@ -33,6 +33,8 @@ export function galleryEntries({ kind = 'captain', unlocked = [], openWorlds = [
     };
   });
 }
+/** The name a captain or boss not met yet shows (never their real name, never "null"). */
+export const lockedName = (kind) => (kind === 'boss' ? 'Unknown boss' : 'Unknown captain');
 /** The entries a filter lets through. f: { world: id | 'all', faction: id | 'all', type: kind | 'all' }. */
 export function filterEntries(list, f) {
   return list.filter((e) => (f.world === 'all' || e.world === f.world) && (f.faction === 'all' || e.faction === f.faction) && (f.type === 'all' || e.powerKind === f.type));
@@ -70,7 +72,7 @@ export function galleryScreen(api) {
       const spr = e.kind === 'boss' ? api.bossSprite(e.id, isPhone() ? 2 : 3, { shadow: e.locked }) : api.capSprite(e.id, isPhone() ? 2 : 3, { shadow: e.locked });
       const b = h(`button.galcard${e.id === st.sel ? '.on' : ''}${e.locked ? '.locked' : ''}`, { type: 'button', role: 'listitem', 'aria-label': e.locked ? `Not met yet (world ${e.worldNo})` : `${e.name}, ${e.worldName}`,
         on: { click: () => { st.sel = e.id; api.sfx?.move?.(); paint(); grid.querySelector('.galcard.on')?.focus(); }, focus: () => { if (st.sel !== e.id) { st.sel = e.id; paintDetail(list); grid.querySelectorAll('.galcard').forEach((x) => x.classList.toggle('on', x === b)); } } } },
-        h('span.gport', {}, spr), h('b', { text: e.locked ? '???' : e.name }),
+        h('span.gport', {}, spr), h('b', { text: e.locked ? lockedName(e.kind) : e.name }),
         h('small', {}, e.locked ? icon('lock') : icon(e.kind === 'boss' ? 'crown' : MECH_INFO[powerById(e.power).mech].icon), e.locked ? `World ${e.worldNo}` : e.powerName));
       return b;
     }) : [h('p.hint', { text: 'Nobody here with those filters.' })]));
@@ -83,7 +85,7 @@ export function galleryScreen(api) {
     if (big._spr && !e.locked) big._spr.rest = e.kind === 'boss' ? '' : 'wave';
     detail.replaceChildren(...[
       h('div.gstage', {}, big, e.kind === 'boss' && !e.locked ? h('div.gflag', {}, api.shipPic(e.flagship.id, isPhone() ? 10 : 14, true)) : null),
-      h('h3', {}, h(`span.plate${e.kind === 'boss' ? '.red' : ''}`, { text: e.locked ? '???' : e.name })),
+      h('h3', {}, h(`span.plate${e.kind === 'boss' ? '.red' : ''}`, { text: e.locked ? lockedName(e.kind) : e.name })),
       h('p.title2', { text: e.locked ? (e.kind === 'boss' ? 'A boss you have not reached yet.' : 'A captain you have not met yet.') : e.title }),
       h('div.chips', {}, h('span.chip2', {}, icon('map'), `${e.worldNo}. ${e.worldName}`), h('span.chip2', {}, icon(e.kind === 'boss' ? 'crown' : 'people'), e.kind === 'boss' ? `Boss of ${e.factionName}` : e.factionName)),
       e.locked ? null : h('p.quote', { text: `“${e.line}”` }),

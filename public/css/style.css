@@ -546,7 +546,7 @@ canvas.grid:focus { outline: none; }
 .log p.pw { color: #7ad8ff; }
 .tabs { display: none; gap: 2px; padding: 0 6px; }
 .tabs .btn { flex: 1; border-image-source: var(--sk-tab); min-height: 46px; border-bottom-width: 0; }
-.battle[data-tab="foe"] .tabs .btn:first-child, .battle[data-tab="me"] .tabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; }
+.battle[data-tab="foe"] .tabs .btn:first-child, .battle[data-tab="me"] .tabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--head); }
 /* the turn ribbon: sits in the top bar, above the grids (never over a cell), slides in when the turn changes */
 .bar { min-height: 64px; }
 .rib { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 56px; padding: 2px 22px; border: 8px solid transparent; border-width: 8px 14px; border-image: var(--sk-rib-teal) 5 7 fill / 8px 14px stretch; filter: drop-shadow(4px 4px 0 rgba(4, 8, 18, 0.45)); animation: ribin 0.32s steps(4) both; }
@@ -917,7 +917,7 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .fboard .gwhead { display: none; }
   .fboard .cv { max-height: 40vh; }
   .rbtns .btn { min-width: 0; flex: 1; }
-  .result[data-tab="foe"] .rtabs .btn:first-child, .result[data-tab="me"] .rtabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; }
+  .result[data-tab="foe"] .rtabs .btn:first-child, .result[data-tab="me"] .rtabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--head); }
   .rtabs .btn { flex: 1; border-image-source: var(--sk-tab); min-height: 44px; border-bottom-width: 0; }
 }
 @media (min-width: 1500px) {
@@ -941,3 +941,58 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .tship .shippic { max-height: 30px; width: auto; }
   .side { gap: 6px; }
 }
+
+/* ---------- battle: the ships left on each side, big, under each grid (fleetview.js sizes them to fit --fph) ---------- */
+.fleetpanel { --fph: 84px; --fpfont: var(--t-b); --fpmax: 34; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 8px; height: var(--fph); flex: none; overflow: hidden; }
+.fpship { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 2px; }
+.fpart { display: block; image-rendering: pixelated; }
+.fplab { font: 400 var(--fpfont)/1 var(--mono); color: #eef2ff; white-space: nowrap; text-shadow: 1px 1px 0 #000; }
+.fpship.hurt .fplab { color: #ffb84f; }
+.fpship.sunk .fpart { opacity: 0.5; }
+.fpship.sunk .fplab { color: #ff7a5e; }
+/* a sunk ship gets a thick red slash across its picture */
+.fpship.sunk::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: calc(var(--fpfont) + 2px); pointer-events: none;
+  background: linear-gradient(to top right, transparent calc(50% - 3px), #ff4a3a calc(50% - 3px), #ff4a3a calc(50% + 3px), transparent calc(50% + 3px)); }
+.fpcount { font: 400 var(--t-b)/1 var(--mono); color: #9fb0d4; }
+.fpcount.low { color: #ff7a5e; }
+/* the grids give the panel its room (the old 33 px fleet row is already counted in the 330 px) */
+.gw .cv { height: min(calc((100vw - 560px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); }
+.arena.nocaps .gw .cv { height: min(calc((100vw - 120px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); }
+@media (min-width: 1500px) { .gw .cv { height: min(calc((100vw - 660px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); } }
+@media (max-width: 759px) {
+  .fleetpanel { --fph: 56px; --fpfont: 18px; --fpmax: 20; gap: 4px; }
+  .gw .cv { height: min(calc(86vw * var(--ar, 1)), 46vh); }
+  .gw { gap: 2px; }
+}
+/* tall PC windows (1920×922 and up): more room for the ships */
+@media (min-width: 760px) and (min-height: 880px) { .battle { --fph-room: 130px; } .fleetpanel { --fph: 130px; gap: 6px; } }
+@media (min-width: 760px) and (min-height: 1000px) { .battle { --fph-room: 150px; } .fleetpanel { --fph: 150px; --fpmax: 40; } }
+/* short phones (360×640): the battle never ran past the screen bottom before only because nothing was below the log;
+   now everything (both captains, the grid, its ships, the log, Fire) fits: smaller captain rows, no key hints row */
+@media (max-width: 759px) and (max-height: 700px) {
+  .battle .ctlbar { display: none; }
+  .battle .gw .cv { height: min(calc(86vw * var(--ar, 1)), calc(100vh - 406px)); }
+  .battle .fleetpanel { --fph: 40px; --fpfont: 18px; }
+  .battle .bigcap .sprite { height: 44px; width: 28px; }
+  .battle .pwbtn { min-height: 40px; }
+}
+/* phones: Fire sits beside the log, as on a PC, so the key hints keep their room */
+@media (max-width: 759px) {
+  .battle .lower { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .battle .btn.fire { min-width: 0; padding-left: 8px; padding-right: 8px; }
+}
+/* phones: the label sits on the ship's picture, so the ships get all the height */
+@media (max-width: 759px) {
+  .fleetpanel .fpship { justify-content: center; }
+  .fleetpanel .fplab { position: absolute; right: -2px; bottom: -3px; padding: 0 2px; background: rgba(6, 10, 20, 0.85); }
+  .fleetpanel .fpship.sunk .fplab { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); }
+  .fpship.sunk::after { bottom: 0; }
+}
+/* battle: a toast ("X uses Double Broadside!") takes the turn banner's place for a moment, so it covers nothing */
+body:has(.screen.battle) #toast { bottom: auto; top: max(10px, env(safe-area-inset-top)); transform: translate(-50%, -16px); max-width: min(780px, calc(100% - 160px));
+  font-size: var(--t-b); line-height: 1.1; }
+body:has(.screen.battle) #toast.show { transform: translate(-50%, 0); }
+body:has(.screen.battle):has(#toast.show) .battle .turnline { visibility: hidden; }
+@media (max-width: 759px) { body:has(.screen.battle) #toast { max-width: calc(100% - 124px); font-size: var(--t-s); line-height: 1; padding: 3px 8px 4px; } }
+/* very narrow phones: the toast spans the top bar (taps still reach Pause and ?, it lets them through) */
+@media (max-width: 380px) { body:has(.screen.battle) #toast { max-width: calc(100% - 16px); width: max-content; } }

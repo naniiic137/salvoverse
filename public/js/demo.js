@@ -6,6 +6,8 @@ import { captainsOf } from './data/captains.js';
 import { BOSS_BY_WORLD } from './data/bosses.js';
 import { fleetFor, makeGrid, autoPlace, makeRng, viewFor, createMatch, act, finalBoards } from './rules.js';
 import { aiNext } from './ai.js';
+import { defaultSettings } from './settings.js';
+import { toast } from './ui.js';
 
 export function runDemo(name, api) {
   const q = new URLSearchParams(location.search);
@@ -41,6 +43,8 @@ export function runDemo(name, api) {
       const session = api.startLocal({ mode: 'quick', world: w, rules, seats: [{ kind: 'human', captain: caps[0].id, fleet: f0, places: autoPlace(makeGrid(w), f0, rng) }, { kind: 'ai', captain: caps[caps.length - 1].id, level: 'normal', fleet: f1 }], onEnd: () => {} });
       autoplay(session, turns);
       if (name === 'battleme') setTimeout(() => document.querySelectorAll('.tabs .btn')[1]?.click(), 300 + turns * 200);
+      // &toast=1: a power toast, to check it covers nothing
+      if (q.get('toast')) setTimeout(() => { document.querySelector('.modal-back .btn')?.click(); toast('One-Ear Mags uses Double Broadside!', 60000); }, 600 + turns * 200);
       break;
     }
     case 'boss': case 'bossbattle': {
@@ -183,6 +187,50 @@ export function runDemo(name, api) {
         console.log(`FLOW-PLAY: ${document.body.dataset.screen} after ${k} taps`);
         if (document.body.dataset.screen !== 'result') { console.error('FLOW-PLAY did not reach the result screen'); return; }
         if (q.get('back')) { await wait(800); document.querySelector('.result [data-back]').click(); await wait(300); if (document.body.dataset.screen !== (practice ? 'practice' : 'quick')) console.error(`BACK FAILED: ${document.body.dataset.screen}`); }
+      })().catch((e) => console.error(e));
+      break;
+    }
+    case 'timing': {
+      // the beats of a shot at the player's own Speed settings (nothing changed but taps and hints): a quick match vs
+      // the computer, one tap per turn; prints TIMING {...} medians in ms: own log line, hand-over, the computer's
+      // shot landing (its log line) and your next turn, each counted from your tap
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const click = (sel, i = 0) => { const el = document.querySelectorAll(sel)[i]; if (!el) throw new Error(`no ${sel}`); el.click(); };
+      const tap = (cv, x, y) => {
+        const r = cv.getBoundingClientRect(), cs = r.width / (w.grid[0].length + 0.9);
+        const gx = r.left + (0.9 + x + 0.5) * cs, gy = r.top + (0.9 + y + 0.5) * cs;
+        for (const type of ['pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(type, { clientX: gx, clientY: gy, bubbles: true, pointerType: 'mouse' }));
+      };
+      // the default settings (a fresh install), or ?pace=… to measure another Speed
+      Object.assign(api.S, defaultSettings(), { confirm: false, hints: false, tutorial: false, sound: false, keepMatches: false }, q.get('pace') ? { pace: q.get('pace') } : {});
+      api.P.tutorial = true;
+      api.P.rules = { ...api.P.rules, quick: { ...(api.P.rules?.quick || {}), shots: 1, powers: false, first: 0 }, quickWorld: w.id };
+      (async () => {
+        api.titleScreen(); await wait(200);
+        click('.menu .btn', 1); await wait(400);
+        [...document.querySelectorAll('.btn.go')].find((b) => b.offsetParent !== null).click(); await wait(300);
+        click('.tools .btn', 2); await wait(100); click('.row.go .btn'); await wait(800);
+        const b = document.querySelector('.screen.battle');
+        const cells = [];
+        for (let y = 0; y < w.grid.length; y++) for (let x = 0; x < w.grid[0].length; x++) if (w.grid[y][x] === '.') cells.push([x, y]);
+        const ev = [];
+        new MutationObserver(() => ev.push(['log', performance.now()])).observe(b.querySelector('.log'), { childList: true });
+        new MutationObserver(() => ev.push(['rib', performance.now()])).observe(b.querySelector('.turnline'), { childList: true });
+        const rows = [];
+        for (let k = 0; k < Number(q.get('n') || 6) && document.body.dataset.screen === 'battle'; k++) {
+          const t1 = performance.now();
+          while (b.dataset.ready !== '1' && performance.now() - t1 < 15000) await wait(5);
+          const [x, y] = cells[(k * 7) % cells.length];
+          ev.length = 0;
+          const t0 = performance.now();
+          tap(b.querySelector('.gw.foe canvas'), x, y);
+          await wait(50);
+          while (b.dataset.ready !== '1' && performance.now() - t0 < 15000) await wait(5);
+          const ready = performance.now() - t0, logs = ev.filter((e) => e[0] === 'log').map((e) => e[1] - t0), ribs = ev.filter((e) => e[0] === 'rib').map((e) => e[1] - t0);
+          rows.push({ ownLog: logs[0], handover: ribs.find((t) => t > 300), foeShot: logs[1], yourTurn: ready, ribs: ribs.map(Math.round) });
+        }
+        const med = (k) => { const v = rows.map((r) => r[k]).filter((n) => Number.isFinite(n)).sort((a, b2) => a - b2); return Math.round(v[Math.floor(v.length / 2)] ?? -1); };
+        console.log(`TIMING ${JSON.stringify({ pace: api.S.pace, aiSpeed: api.S.aiSpeed, n: rows.length, ownLog: med('ownLog'), handover: med('handover'), foeShot: med('foeShot'), yourTurn: med('yourTurn'), ribbon: rows[1]?.ribs })}`);
       })().catch((e) => console.error(e));
       break;
     }

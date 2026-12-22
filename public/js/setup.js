@@ -3,7 +3,7 @@
 // small picture, and the rules as chips with an Edit rules sheet (rulespanel.js). Used by Quick match,
 // Same device, the Gauntlet, Practice and the online lobby. main.js hands in what it owns (api).
 
-import { WORLDS } from './data/worlds.js';
+import { WORLDS, worldById } from './data/worlds.js';
 import { captainById } from './data/captains.js';
 import { bossById } from './data/bosses.js';
 import { powerById } from './data/powers.js';
@@ -99,6 +99,16 @@ export function versusStage(api, o) {
 }
 
 /**
+ * What a captain not met yet shows instead of a name: never their real name, never "null".
+ * → { name: 'Unknown captain', short: 'World 3', world: '3. Gullspire Isles', note }.
+ */
+export function lockedCaptain(id) {
+  const c = captainById(id), w = c ? worldById(c.world) : null, n = w ? WORLDS.indexOf(w) + 1 : 0;
+  return { name: 'Unknown captain', short: n ? `World ${n}` : 'Locked', world: w ? `${n}. ${w.name}` : '',
+    note: w ? `From ${n}. ${w.name}. Clear world ${n} in the campaign to meet them (or Settings › Unlock everything).` : 'Locked: clear their world in the campaign (or Settings › Unlock everything).' };
+}
+
+/**
  * A captain picker in a pop-up: a grid of portraits (locked ones as silhouettes), the picked one big
  * with its power card. o: { ids, sel, random, title, lockedIds, onPick(id), api }.
  */
@@ -110,10 +120,10 @@ export function pickCaptain(api, { ids, sel = null, random = false, title = 'Pic
     grid.replaceChildren(...all.map((id) => {
       const c = captainById(id), locked = lockedIds.includes(id);
       const face = id === 'random' ? h('span.pkq', { text: '?' }) : api.head(id, 2, { shadow: locked });
-      const b = h(`button.pkcard${id === cur ? '.on' : ''}${locked ? '.locked' : ''}`, { type: 'button', 'aria-label': id === 'random' ? 'Random rival' : `${c.name}${locked ? ' (locked)' : ''}`, on: {
+      const b = h(`button.pkcard${id === cur ? '.on' : ''}${locked ? '.locked' : ''}`, { type: 'button', 'aria-label': id === 'random' ? 'Random rival' : locked ? `${lockedCaptain(id).name}, ${lockedCaptain(id).short} (locked)` : c.name, on: {
         click: () => { if (cur === id && !locked) { m.close(); onPick(id); return; } cur = id; paint(); grid.querySelector('.pkcard.on')?.focus(); },
         focus: () => { if (cur !== id) { cur = id; paintDetail(); grid.querySelectorAll('.pkcard').forEach((x) => x.classList.toggle('on', x === b)); } } } },
-        face, h('small', { text: id === 'random' ? 'Random' : c.name.split(' ').slice(-1)[0] }));
+        face, h('small', { text: id === 'random' ? 'Random' : locked ? lockedCaptain(id).short : c.name.split(' ').slice(-1)[0] }));
       return b;
     }));
     paintDetail();
@@ -122,8 +132,9 @@ export function pickCaptain(api, { ids, sel = null, random = false, title = 'Pic
     const c = captainById(cur), locked = lockedIds.includes(cur);
     detail.replaceChildren(...(cur === 'random'
       ? [h('div.pkbig', {}, h('span.pkq.big', { text: '?' })), h('h3', { text: 'Random rival' }), h('p', { text: 'A captain from this world, different each match.' })]
-      : [h('div.pkbig', {}, api.capSprite(cur, innerWidth < 760 ? 3 : 4, { pose: locked ? '' : 'wave', shadow: locked })), h('h3', { text: locked ? '???' : c.name }), h('small', { text: locked ? 'Locked: clear their world in the campaign (or Settings › Unlock everything).' : c.title }),
-        locked ? null : powerCard(c.power, { compact: innerWidth < 760 })]),
+      : [h('div.pkbig', {}, api.capSprite(cur, innerWidth < 760 ? 3 : 4, { pose: locked ? '' : 'wave', shadow: locked })), h('h3', { text: locked ? lockedCaptain(cur).name : c.name }),
+        h('small', { text: locked ? lockedCaptain(cur).note : c.title }),
+        locked ? null : powerCard(c.power, { compact: innerWidth < 760 })]).filter(Boolean),
       btn(h('span.lab2', {}, icon('check'), locked ? 'Locked' : 'Choose'), () => { if (locked) return; m.close(); onPick(cur); }, locked ? 'ghost' : 'gold'));
   };
   paint();
