@@ -1044,9 +1044,9 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
 .fpcount { font: 400 var(--t-b)/1 var(--mono); color: #9fb0d4; }
 .fpcount.low { color: #ff7a5e; }
 /* the grids give the panel its room (the old 33 px fleet row is already counted in the 330 px) */
-.gw .cv { height: min(calc((100vw - 560px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); }
-.arena.nocaps .gw .cv { height: min(calc((100vw - 120px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); }
-@media (min-width: 1500px) { .gw .cv { height: min(calc((100vw - 660px) / 2 * var(--ar, 1)), calc(100vh - 297px - var(--fph-room, 84px))); } }
+.gw .cv { height: min(calc((100vw - 560px) / 2 * var(--ar, 1)), calc(100vh - 309px - var(--fph-room, 84px))); }
+.arena.nocaps .gw .cv { height: min(calc((100vw - 120px) / 2 * var(--ar, 1)), calc(100vh - 309px - var(--fph-room, 84px))); }
+@media (min-width: 1500px) { .gw .cv { height: min(calc((100vw - 660px) / 2 * var(--ar, 1)), calc(100vh - 315px - var(--fph-room, 84px))); } }
 @media (max-width: 759px) {
   .fleetpanel { --fph: 56px; --fpfont: 18px; --fpmax: 20; gap: 4px; }
   .gw .cv { height: min(calc(86vw * var(--ar, 1)), 46vh); }
