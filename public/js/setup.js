@@ -30,6 +30,8 @@ export function worldStrip({ selected, onPick, lockedFn = null, label = 'World' 
   const el = h('div.wstrip', { role: 'group', 'aria-label': label });
   const paint = (sel) => {
     el.replaceChildren(...WORLDS.map((w, i) => worldTile(w, { on: w.id === sel, locked: lockedFn ? lockedFn(i) : false, onPick: (x) => { if (lockedFn?.(i)) { onPick(x, true); return; } paint(x.id); onPick(x); } })));
+    // a strip in one sliding row (phones, short PC windows): the picked world slides into view
+    requestAnimationFrame(() => { const on = el.querySelector('.wtile.on'); if (on && el.scrollWidth > el.clientWidth + 2) el.scrollLeft = Math.max(0, on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2); });
   };
   paint(selected);
   el._paint = paint;

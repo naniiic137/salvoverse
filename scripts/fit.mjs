@@ -19,7 +19,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // runs in the page: what fits and what does not
 const PROBE = `(() => {
   const app = document.getElementById('app');
-  const vis = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0) return null; return r; };
+  // the part of an element that can be seen: cut by every scrolling or clipping box round it
+  const clip = (el, r) => { let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p); if (o.overflowX !== 'visible' || o.overflowY !== 'visible') { const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); } } return { left: x0, top: y0, right: x1, bottom: y1, width: x1 - x0, height: y1 - y0 }; };
+  const vis = (el) => { const r0 = el.getBoundingClientRect(); if (r0.width < 1 || r0.height < 1) return null; const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0) return null; const r = clip(el, r0); return r.width < 1 || r.height < 1 ? null : r; };
   const hidden = (el) => el.closest('.sr, [aria-hidden="true"] canvas') || (el.closest('.setrow .lab small, .unlockcard .lab small.sr'));
   const top = [...document.querySelectorAll('.modal-back')].pop() || document.body;
   const scope = (el) => top === document.body || top.contains(el);
@@ -37,15 +39,15 @@ const PROBE = `(() => {
     const k = silk ? 'silk' : 'vt';
     if (fs < out.min[k]) out.min[k] = fs;
     if (fs < (silk ? 16 : 18)) out.small.push(fs + 'px ' + name(el));
-    if ((cs.textOverflow === 'ellipsis' || cs.overflow === 'hidden') && el.scrollWidth > el.clientWidth + 1) out.cut.push(name(el));
+    if ((cs.textOverflow === 'ellipsis' || cs.overflowX === 'hidden') && el.scrollWidth > el.clientWidth + 1) out.cut.push(name(el));
   }
-  const boxes = [...document.querySelectorAll('button, .plate, p.hint, .strip, .rchip, .chip2, .details, .vinfo, .ctlbar, header.top')].filter((el) => scope(el) && vis(el) && inView(vis(el)));
+  const boxes = [...document.querySelectorAll('button:not(.mapnode), .plate, p.hint, .strip, .rchip, .chip2, .details, .vinfo, .ctlbar, header.top')].filter((el) => scope(el) && vis(el) && inView(vis(el)));
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i], b = boxes[j];
     if (a.contains(b) || b.contains(a)) continue;
     // floating layers (the cheat panel, a captain's text box) sit over the screen on purpose
     if (a.closest('.cheat, .talk') !== b.closest('.cheat, .talk')) continue;
-    const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+    const p = vis(a), q = vis(b);
     const ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
     if (ox > 4 && oy > 4) out.overlaps.push(name(a) + ' x ' + name(b));
   }

@@ -13,8 +13,9 @@ import { shipById } from './data/ships.js';
 import { K, makeGrid, autoPlace, makeRng, fleetFor, viewFor, idx, isOpen, canFireAt, shapeFleet } from './rules.js';
 import { aiNext } from './ai.js';
 import { bossSetup, fitBossFleet } from './boss.js';
-import { hazardsIn, HAZARDS } from './explain.js';
+import { hazardsIn, HAZARDS, MECH_INFO } from './explain.js';
 import { worldStrip, versusStage, pickCaptain } from './setup.js';
+import { detailsBar } from './kit.js';
 
 const T = (key, label, desc, def) => ({ key, label, desc, type: 'toggle', def });
 const CH = (key, label, desc, choices, def) => ({ key, label, desc, type: 'choice', choices, def });
@@ -154,9 +155,13 @@ export function practiceScreen(api) {
         grid(row('size'), row('scene')),
         hzRows.length ? h('div.pnote', {}, h('b', { text: `${base.name}: hazards` }), grid(...hzRows)) : h('p.hint', { text: `${base.name} has no hazards to switch off.` }));
     } else if (tab === 'you') {
-      const pw = cfg.power !== 'own' ? cfg.power : captainById(cfg.captain)?.power;
-      body.replaceChildren(h('div.pyou', {}, h('div.ppow', {}, api.powerCard(pw, { compact: isPhone() }), btn(h('span.lab2', {}, icon('spark'), 'Any power…'), () => pickPower(), 'ghost')),
-        grid(row('shots'), row('mine'))));
+      // your power as a row like the others (its card is on the stage above); the button opens every power
+      const pw = powerById(cfg.power !== 'own' ? cfg.power : captainById(cfg.captain)?.power);
+      const powRow = h('div.setrow', { 'data-label': 'Your power', 'data-desc': 'Sail with your captain\'s own power or any other captain\'s (practice only). Its card is on the stage above.' },
+        h('div.lab', {}, h('b', { text: 'Your power' })),
+        h('button.val.pickval', { type: 'button', 'aria-label': `Your power: ${pw ? pw.name : 'none'}`, on: { click: () => pickPower() } }, icon(pw ? MECH_INFO[pw.mech].icon : 'spark', 'big'),
+          h(`span.vt${pw && pw.name.length > 12 ? '.long' : ''}`, { text: pw ? pw.name : 'None' }), h('span.arr', {}, icon('trir'))));
+      body.replaceChildren(grid(powRow, row('shots'), row('mine')));
     } else if (tab === 'foe') {
       body.replaceChildren(grid(bossId() ? row('tier') : null, row('level'), row('botSpeed'), row('theirs'), row('placeFoe')));
     } else {
@@ -169,7 +174,7 @@ export function practiceScreen(api) {
   const startTop = btn(h('span.lab2', {}, icon('ship'), 'Start practice'), () => go(api, cfg), 'gold go top');
   startTop.dataset.first = '';
   const el = h('div.screen.setup2.practiceS', {}, header('Practice', titleScreen), holder,
-    h('div.ppanel', {}, tabsRow, body),
+    h('div.ppanel', {}, tabsRow, body, detailsBar(body, 'Point at an option, or move to it, to see what it does.')),
     h('div.setfoot.solo', {}, start),
     ctl([[['Arrows'], 'Choose', 'dpad'], [['Left', 'Right'], 'Change', 'dpad'], [['Esc'], 'Back', 'B']], [['Tap', 'Change']]));
   show('practice', el, { world: worldById(cfg.world), frame: api.tickSprites });
@@ -274,7 +279,7 @@ function go(api, cfg, restore = null) {
           ));
       };
       paintRows();
-      box.append(h('div.chead', {}, h('b', { text: 'Practice' }), toggleBtn), rows);
+      box.append(h('div.chead', {}, h('b', { text: 'Practice' }), toggleBtn), rows, h('div.cbody', {}, detailsBar(rows, 'Point at a cheat to see what it does.')));
       return box;
     }
     function powerPicker() {

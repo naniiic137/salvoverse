@@ -189,7 +189,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .mainmenu nav.small .btn { font-size: var(--t-s); flex-direction: column; gap: 2px; padding: 0 2px 2px; min-height: clamp(54px, 7vh, 68px); }
 .title .ver { grid-column: 1 / -1; justify-self: center; color: #d8e2ff; font-size: var(--t-s); line-height: 1; background: var(--strip); padding: 0 8px; }
 
-/* ---------- world map: one wooden frame holding the map and the chosen world's parchment card ---------- */
+/* ---------- world map: one frame holding the map and the chosen world's card ---------- */
 .screen.campaign { max-width: none; height: 100%; gap: 8px; }
 .mapwrap { flex: 1; min-height: 0; display: flex; }
 .mapbox { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
@@ -199,14 +199,14 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .mapcell canvas { display: block; image-rendering: pixelated; }
 .mapnode { position: absolute; width: 64px; height: 76px; transform: translate(-50%, -66%); background: none; border: 0; padding: 0; cursor: pointer; }
 .mapnode:focus-visible { outline: 3px dashed #f2c14e; outline-offset: 0; }
-.worldside.parch { --ink: #3a2414; --dim: #7a5a3a; --paper-2: #ead4a4; --line: #c4a46e; --head: #7a4a18; --green: #2f7a22; --warn: #9a5a10;
-  flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow-y: auto; min-height: 0; color: var(--ink);
-  border: 3px solid #060a14; border-image: none; background: #f3e3bd; background-clip: border-box; box-shadow: inset 0 0 0 3px #d9c08e, inset 0 -8px 0 #e6d0a0; }
+.worldside.parch { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow-y: auto; min-height: 0; color: var(--ink); scrollbar-width: thin;
+  border: 0; border-left: 2px solid #b8913c; border-image: none; background: var(--paper); box-shadow: none; }
+.mapframe.tall .worldside.parch { border-left: 0; border-top: 2px solid #b8913c; }
 .worldside .wpicbig { position: relative; line-height: 0; border: 3px solid #060a14; }
 .worldside .wpicbig canvas { width: 100%; height: auto; aspect-ratio: 120 / 50; display: block; }
 .worldside .wpicbig .wnum { position: absolute; left: 4px; top: 4px; padding: 3px 6px 2px; font: 400 var(--t-b)/1 var(--mono); color: #2a1806; background: #f2c14e; border: 2px solid #060a14; }
 .worldside .wpicbig .wlock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 10, 22, 0.5); }
-.worldside h2 { font-size: var(--h-s); line-height: 1.2; color: #4a2410; }
+.worldside h2 { font-size: var(--h-s); line-height: 1.2; color: var(--head); }
 .worldside .blurb { font-size: var(--t-b); line-height: 1.05; }
 .worldside .hint { display: flex; align-items: center; gap: 4px; color: var(--dim); }
 .worldside .chip2 { font-size: var(--t-s); }
@@ -256,8 +256,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .vbg { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 0; }
 .vstage > :not(.vbg) { position: relative; z-index: 1; }
 .vcap { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
-.vcap h2 .plate { font-size: var(--t-s); }
-.vblurb { font-size: var(--t-b); line-height: 1.05; color: #fff8e8; text-shadow: 2px 2px 0 #060a14; max-width: 760px; }
+.vblurb { font-size: var(--t-b); line-height: 1.1; color: #eef2ff; max-width: 760px; background: var(--strip); border: 2px solid #b8913c; padding: 2px 12px 4px; }
 .vcap .chips { justify-content: center; }
 .vcap .chip2 { background: rgba(14, 22, 44, 0.86); border-color: #b8913c; color: #eef2ff; }
 .vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 12px; flex: 1; }
@@ -267,7 +266,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .vport { flex: none; display: flex; align-items: flex-end; }
 /* on a tall stage the captains grow with it (whole art pixels stay square: pixelated scaling) */
 @media (min-width: 760px) { .vstage .vport .sprite { height: clamp(150px, 30vh, 330px); width: auto; } .vstage .mystery .sprite { height: clamp(150px, 26vh, 290px); } }
-.vinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 430px; padding: 6px 8px; color: #eef2ff; background: rgba(14, 22, 44, 0.88); border: 3px solid #060a14; box-shadow: inset 0 0 0 2px #b8913c; }
+.vinfo { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 440px; padding: 8px 10px; color: #eef2ff; border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: rgba(18, 26, 48, 0.94); background-clip: padding-box; }
 .vside.me .vinfo { align-items: flex-end; text-align: right; }
 .vname { display: flex; flex-direction: column; gap: 2px; }
 .vside.me .vname { align-items: flex-end; }
@@ -282,7 +281,7 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .mystery span { position: absolute; font: 400 34px var(--pixel); color: #f2c14e; text-shadow: 2px 2px 0 #060a14; }
 .sect { display: flex; align-items: center; gap: 8px; font: 400 var(--t-b) var(--mono); color: #f4f7ff; text-shadow: 2px 2px 0 #060a14; }
 .wsect { display: flex; flex-direction: column; gap: 6px; }
-.wstrip { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.wstrip { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .wtile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 4px; min-width: 0; cursor: pointer; text-align: left; color: var(--ink);
   border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper-2); background-clip: padding-box; }
 .wtile .wpic { position: relative; display: block; line-height: 0; }
@@ -294,10 +293,10 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .wtile .wicons { display: flex; gap: 2px; padding: 0 4px; min-height: 16px; align-items: center; }
 .wtile .wicons .ico { width: 16px; height: 16px; }
 .wtile .wicons small { font-size: var(--t-s); line-height: 1; }
-.wtile.on { border-image-source: var(--sk-pick); background: var(--paper-3); outline: 3px solid #f2c14e; outline-offset: 0; }
+.wtile.on { border-image-source: var(--sk-pick); background: var(--paper-3); outline: 2px solid #ffd980; outline-offset: 0; }
 .wtile:hover:not(.on) { background: var(--paper-3); }
 .setfoot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-.btn.go { min-height: 62px; min-width: 220px; font-size: var(--t-b); }
+.btn.go { min-height: 60px; min-width: 220px; font-size: var(--t-l); }
 .rulesbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper); background-clip: padding-box; }
 .rlab { display: inline-flex; align-items: center; gap: 6px; font: 400 var(--t-b) var(--mono); color: var(--head); }
 .rchips { display: flex; flex-wrap: wrap; gap: 4px 6px; flex: 1; min-width: 0; }
@@ -354,18 +353,43 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .tmr.low { background: #ff9a7a; animation: ready 0.5s steps(2) infinite; }
 /* practice: tabs of options under the stage */
 .ppanel { display: flex; flex-direction: column; gap: 0; }
-.pbody { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper); background-clip: padding-box; min-height: 150px; }
-.optgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.pbody { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: var(--paper); background-clip: padding-box; min-height: 150px; }
+.ppanel > .details { margin-top: 6px; }
+.optgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 .pnote { display: flex; flex-direction: column; gap: 2px; }
 .pnote > b { font: 400 var(--t-b) var(--mono); color: var(--head); margin-top: 4px; }
-.pyou { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
-.ppow { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .setfoot.solo { display: none; }
-.ptabs .btn.go.top { margin-left: auto; align-self: center; min-height: 50px; font-size: var(--t-s); border-bottom-width: 8px; border-image-source: var(--sk-gold); margin-bottom: 6px; }
+.ptabs .btn.go.top { margin-left: auto; align-self: center; min-height: 50px; font-size: var(--t-l); border-bottom-width: 8px; border-image-source: var(--sk-gold); margin-bottom: 8px; color: var(--gold-ink); }
+.ptabs .btn.go.top:hover:not(:disabled) { border-image-source: var(--sk-gold-hover); color: var(--gold-ink); }
 .practiceS .vholder { flex: none; }
 .practiceS .vstage { min-height: 250px; }
 .practiceS .pbody .wstrip .wtile .wicons { display: none; }
-@media (max-height: 860px) and (min-width: 760px) { .vblurb { display: none; } .vstage { min-height: 240px; } .wtile .wicons { display: none; } }
+/* PC windows up to 1000 px tall (1920×922, 1366×768, 1280×720): smaller captains and world pictures, no blurb, so a setup screen fits without scrolling */
+@media (max-height: 1000px) and (min-width: 760px) {
+  .vblurb { display: none; } .vstage { min-height: 200px; } .wtile .wicons { display: none; }
+  .vstage .vport .sprite { height: clamp(110px, 19vh, 220px); } .vstage .mystery .sprite { height: clamp(110px, 17vh, 200px); }
+  /* the worlds in one sliding row */
+  .wstrip, .lobbymain .wstrip { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; }
+  .wtile { flex: 0 0 132px; scroll-snap-align: start; }
+  .wtile .wthumb { aspect-ratio: 16 / 7; }
+}
+/* PC windows up to 860 px tall (1366×768, 1280×720): the stage shows each power by name only (the
+   whole card on hover, and in the gallery), the details line keeps one line, the top bar is thinner */
+@media (max-height: 860px) and (min-width: 760px) {
+  .vstage .vinfo .pcard .pb, .vstage .vinfo .pcard .how { display: none; }
+  .vstage .vinfo { gap: 4px; padding: 6px 8px; }
+  .details { min-height: calc(1.15 * var(--t-b) + 14px); }
+  header.top { padding-top: 2px; padding-bottom: 2px; }
+  .pbody > p.hint { display: none; }
+  .screen { gap: 8px; }
+}
+/* practice on a PC: the page fits the window; if a world has many hazards, only the options panel scrolls */
+@media (min-width: 760px) {
+  .screen.practiceS { height: 100%; }
+  .practiceS .ppanel { flex: 1 1 auto; min-height: 0; }
+  .practiceS .pbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; }
+  .practiceS .ppanel > .details, .practiceS .ptabs { flex: none; }
+}
 
 /* ---------- tabs: navy tabs on top of a panel; the picked one has the gold edge and joins the panel ---------- */
 .ptabs, .stabs2, .stabs, .tabs2 { display: flex; gap: 4px; align-items: flex-end; padding: 0 10px; margin-bottom: -4px; position: relative; z-index: 1; }
@@ -512,14 +536,14 @@ canvas.grid:focus { outline: none; }
 .fs { background: none; border: 0; padding: 0; }
 .fs.sunk { opacity: 0.35; filter: grayscale(1); }
 /* the log: exactly --lines whole lines tall (content box), lines wrap instead of being cut, older lines scroll inside */
-.log { --lh: 22px; --lines: 4; box-sizing: content-box; padding: 0 8px; height: calc(var(--lines) * var(--lh)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a8731a transparent; flex-shrink: 0; border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: #f3e3bd; background-clip: padding-box; color: #3a2414; }
+.log { --lh: 22px; --lines: 4; box-sizing: content-box; padding: 0 8px; height: calc(var(--lines) * var(--lh)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; flex-shrink: 0; border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: rgba(18, 26, 48, 0.95); background-clip: padding-box; color: #c8d2ee; }
 .log p { font-size: var(--t-b); line-height: var(--lh); overflow-wrap: anywhere; }
-.log p:first-child { color: #060a14; }
+.log p:first-child { color: #ffffff; }
 .log p:first-child::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: 0; background: var(--ic-trir) center / 100% 100% no-repeat; image-rendering: pixelated; }
-.log p.dim { color: #8a6a4a; }
-.log p.big { color: #a8261a; }
-.log p.warn { color: #a85a0a; }
-.log p.pw { color: #1f6a8a; }
+.log p.dim { color: #8a98bc; }
+.log p.big { color: #ff8a70; }
+.log p.warn { color: #ffc060; }
+.log p.pw { color: #7ad8ff; }
 .tabs { display: none; gap: 2px; padding: 0 6px; }
 .tabs .btn { flex: 1; border-image-source: var(--sk-tab); min-height: 46px; border-bottom-width: 0; }
 .battle[data-tab="foe"] .tabs .btn:first-child, .battle[data-tab="me"] .tabs .btn:last-child { border-image-source: var(--sk-tab-on); color: var(--gold-ink); text-shadow: none; }
@@ -542,14 +566,14 @@ canvas.grid:focus { outline: none; }
 
 /* ---------- the captain's text box ---------- */
 .talk { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(760px, calc(100% - 24px)); z-index: 50; display: flex; gap: 10px; align-items: stretch; cursor: pointer;
-  border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: #fff4dc; background-clip: padding-box; box-shadow: 6px 6px 0 rgba(4, 8, 18, 0.5); color: #3a2414; padding: 2px 4px; }
-.talk .face { flex-shrink: 0; display: grid; place-items: end center; background: #c8e4f0; border: 3px solid #060a14; padding: 2px; }
+  border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: #121a30; background-clip: padding-box; box-shadow: 4px 4px 0 rgba(4, 8, 18, 0.5); color: #eef2ff; padding: 8px 10px; }
+.talk .face { flex-shrink: 0; display: grid; place-items: end center; background: #26365e; border: 2px solid #e2b04a; box-shadow: 0 0 0 2px #060a14; padding: 2px; }
 .talk .words { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.talk .who { font: 400 var(--t-b) var(--mono); color: #8a3a1a; }
-.talk .say { font-size: var(--t-m); line-height: 1.08; min-height: 2.2em; }
+.talk .who { font: 400 var(--t-m) var(--mono); color: var(--head); }
+.talk .say { font-size: var(--t-l); line-height: 1.1; min-height: 2.2em; color: #ffffff; }
 .talk .tail { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: auto; }
-.talk .tail small { font-size: var(--t-s); color: #8a6a4a; }
-.talk .more { color: #c8483a; animation: cursor2 0.6s steps(2) infinite; }
+.talk .tail small { font-size: var(--t-s); color: #a8b6d8; }
+.talk .more { color: #ffd980; animation: cursor2 0.6s steps(2) infinite; }
 .talk .btn.tiny { color: #d8e2ff; }
 
 /* ---------- overlays ---------- */
@@ -569,7 +593,7 @@ canvas.grid:focus { outline: none; }
 .legend .li { display: flex; gap: 8px; align-items: center; font-size: var(--t-b); }
 .legend canvas { border: 2px solid #060a14; flex-shrink: 0; }
 #toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; z-index: 70; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: calc(100% - 32px); text-align: center;
-  border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: #fff4dc; background-clip: padding-box; color: #3a2414; padding: 2px 8px; font-size: var(--t-m); }
+  border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: #121a30; background-clip: padding-box; color: #eef2ff; padding: 4px 12px 6px; font-size: var(--t-m); box-shadow: 4px 4px 0 rgba(4, 8, 18, 0.5); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* a captain is talking at the bottom: the toast moves to the top so they never overlap */
 body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)); }
@@ -612,7 +636,7 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .rtabs { display: none; }
 
 /* ---------- the Captains gallery ---------- */
-.screen.galleryS { max-width: 1480px; gap: 8px; }
+.screen.galleryS { max-width: 1480px; gap: 8px; height: 100%; }
 .galtop { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .galtop .stabs2 { padding: 0; }
 .galcount { font: 400 var(--t-b) var(--mono); color: #f4f7ff; text-shadow: 2px 2px 0 #060a14; margin-bottom: 14px; background: rgba(10, 16, 32, 0.82); border: 2px solid #b8913c; padding: 4px 8px; }
@@ -621,8 +645,9 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .frow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .frow > b { font: 400 var(--t-s) var(--mono); color: var(--head); margin-right: 4px; }
 .frow .btn.tiny { min-width: 40px; min-height: 40px; }
-.galwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; align-items: start; }
-.galgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; max-height: calc(100vh - 290px); overflow-y: auto; padding: 4px; scrollbar-width: thin; }
+.galwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; align-items: stretch; }
+/* the grid and the card scroll inside themselves: the page itself never scrolls on a PC */
+.galgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); align-content: start; gap: 6px; min-height: 0; overflow-y: auto; padding: 4px; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; }
 .galcard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; min-width: 0; cursor: pointer; color: var(--ink); border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper-2); background-clip: padding-box; }
 .galcard .gport .sprite { height: 100px; width: auto; }
 .galcard .gport { display: grid; place-items: end center; background: radial-gradient(circle at 50% 78%, rgba(255, 220, 150, 0.22), transparent 64%); }
@@ -631,11 +656,12 @@ body:has(> .talk) #toast { bottom: auto; top: max(64px, env(safe-area-inset-top)
 .galcard small .ico { width: 14px; height: 14px; }
 .galcard.on { border-image-source: var(--sk-pick); background: var(--paper-3); }
 .galcard.locked b, .galcard.locked small { color: var(--dim); }
-.galdetail { position: sticky; top: 64px; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; padding: 6px 8px;
+.galdetail { min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4d7c transparent; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; padding: 6px 8px;
   border: 4px solid transparent; border-image: var(--sk-panel) 2 / 4px; background: var(--paper); background-clip: padding-box; box-shadow: 6px 6px 0 var(--shadow); }
 .gstage { display: flex; align-items: flex-end; justify-content: center; gap: 12px; width: 100%; min-height: 150px; padding-top: 6px; background: linear-gradient(#3a5a7a 0 62%, #24405a 62%); border: 3px solid #060a14; }
-.gstage .sprite { max-height: 240px; width: auto; }
+.gstage .sprite { max-height: clamp(110px, 22vh, 240px); width: auto; }
 .gflag { padding-bottom: 8px; }
+.galdetail > * { flex-shrink: 0; }
 .galdetail .chips { justify-content: center; }
 .galdetail .pcard { width: 100%; }
 
@@ -692,14 +718,14 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
 .online section .row { justify-content: flex-start; }
 
 /* ---------- practice ---------- */
-.cheat { position: absolute; right: 8px; top: 56px; z-index: 12; width: min(360px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow-y: auto; padding: 2px 6px; display: flex; flex-direction: column; gap: 6px; }
+.cheat { position: absolute; right: 8px; top: 56px; z-index: 12; width: min(390px, calc(100% - 16px)); max-height: calc(100% - 70px); overflow-y: auto; padding: 2px 6px; display: flex; flex-direction: column; gap: 6px; }
 .cheat.closed { width: auto; }
 .cheat.closed .cbody { display: none; }
 .cheat .chead { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .cheat .cbody { display: flex; flex-direction: column; gap: 4px; }
-.cheat .setrow { padding: 3px 2px; }
-.cheat .setrow .lab b { font-size: var(--t-s); }
-.cheat .setrow .lab small { font-size: var(--t-s); }
+.cheat .setrow { padding: 2px 4px; min-height: 48px; }
+.cheat .val { width: 172px; }
+.cheat .val .vt.long { font-size: var(--t-s); }
 .cheat .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cheat .cgrid .btn { font-size: var(--t-s); min-height: 44px; }
 .cheat .note2 { font-size: var(--t-s); color: var(--warn); }
@@ -813,7 +839,8 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .fcard .fblurb { display: none; }
   .fsum { top: 0; }
   .galwrap { grid-template-columns: 1fr; }
-  .galdetail { position: static; order: -1; border-width: 4px; border-image-width: 4px; gap: 4px; }
+  .screen.galleryS { height: auto; }
+  .galdetail { position: static; order: -1; max-height: none; overflow: visible; border-width: 4px; border-image-width: 4px; gap: 4px; }
   .galdetail .quote { display: none; }
   .gstage { min-height: 0; }
   .galgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: none; overflow: visible; }
@@ -830,7 +857,6 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .stabs2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 0; }
   .stabs2 .btn { font-size: var(--t-s); padding: 0 2px; min-height: 44px; line-height: 1.2; border-bottom-width: 8px; }
   .sbody { border-width: 4px; border-image-width: 4px; padding: 4px 6px; }
-  .pyou { grid-template-columns: 1fr; }
   .ptabs .btn, .stabs2 .btn { flex: 1; padding: 0 2px 2px; font-size: var(--t-s); }
   .ptabs .btn .ico, .stabs2 .btn .ico { display: none; }
   .setfoot.solo { display: grid; justify-items: stretch; }
@@ -899,3 +925,9 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
 }
 @media (min-width: 760px) and (max-height: 820px) { .screen.title { row-gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { .pwbtn.ready, .meter2 i.on, .rib, .btn:focus-visible::before { animation: none !important; } }
+/* placing on a short PC window (1366×768, 1280×720): a shorter tray, so Ready! stays on screen */
+@media (max-height: 860px) and (min-width: 760px) {
+  .tship { min-height: 0; padding: 2px; gap: 2px; }
+  .tship .shippic { max-height: 30px; width: auto; }
+  .side { gap: 6px; }
+}
