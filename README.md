@@ -9,7 +9,8 @@ A pixel-art, turn-based fleet-hunting game. Hide your fleet, hunt theirs, across
 - **Practice**: a sandbox with a cheat panel (any power, X-ray, free fire, god mode, undo, step the bot); nothing in it counts.
 - **Final boards** after every match: both fleets in full (wrecks, ships still afloat glow gold, every shot, mines and decoys) with a summary per side. Online, the server sends the other fleet only once the match is over.
 - **A refresh loses nothing:** a local match is kept after every shot and offered back; online play rejoins your seat. Invite a friend with a link (`#join=CODE`, shared or copied) or its QR code.
-- A **cozy pixel adventure** look: wooden and brass framed menus, layered pixel scenes per world, an illustrated world map, big chibi captains beside the grids, a guided tutorial, plain-word power cards and hazard explanations, and a calm default speed.
+- A **sharp pixel RPG** look: navy panels with one thin gold edge, big readable pixel type, clear On/Off switches, layered pixel scenes per world, an illustrated world map, big chibi captains beside the grids, a guided tutorial, plain-word power cards and hazard explanations, and five speeds with their own timing settings.
+- **See what is left:** both fleets are drawn large under their grids, with hits on your own ships and sunk ships crossed out.
 - Works offline, on phones and PCs, with touch, mouse, keyboard or a controller. Every feature has its own settings.
 
 All art is drawn in code. No outside assets, no accounts, no tracking.
