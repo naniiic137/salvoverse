@@ -130,6 +130,7 @@ export function pickCaptain(api, { ids, sel = null, random = false, title = 'Pic
   };
   const paintDetail = () => {
     const c = captainById(cur), locked = lockedIds.includes(cur);
+    detail.classList.toggle('locked', locked);
     detail.replaceChildren(...(cur === 'random'
       ? [h('div.pkbig', {}, h('span.pkq.big', { text: '?' })), h('h3', { text: 'Random rival' }), h('p', { text: 'A captain from this world, different each match.' })]
       : [h('div.pkbig', {}, api.capSprite(cur, innerWidth < 760 ? 3 : 4, { pose: locked ? '' : 'wave', shadow: locked })), h('h3', { text: locked ? lockedCaptain(cur).name : c.name }),

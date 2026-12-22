@@ -12,7 +12,7 @@ import { createAimThrottle, createRemoteAim } from './aim.js';
 /** Where you shoot, game after game (this session only): the hard and brutal bots learn to hide elsewhere. */
 const aiHistory = {};
 import { bossSetup, fitBossFleet, gauntletBoss, gauntletReward } from './boss.js';
-import { SETTINGS, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
+import { SETTINGS, SET_LAYOUT, MODE_RULES, MODES, MODE_NAMES, cleanSettings, cleanModeRules, nextChoice, choiceLabel } from './settings.js';
 import { loadProgress, saveProgress, wipeProgress, saveMatch, loadMatch, clearMatch, newProgress, worldOpen, stageOf, hasBoss, unlockedCaptains, recordWin, fleetFits, worldCleared, firstTime } from './progress.js';
 import { paintCaptain, headCanvas } from './sprites.js';
 import { shipIcon } from './shipart.js';
@@ -721,7 +721,7 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
     tray.replaceChildren(...fleet.map((id, i) => {
       const s = shipById(id);
       const b = h(`button.tship${i === sel ? '.on' : ''}${places[i] ? '.placed' : ''}`, { type: 'button', on: { click: () => { if (places[i]) places[i] = null; sel = i; r = 0; f = 0; sfx.move(); paintTray(); } } },
-        shipPic(id, isPhone() ? 12 : 20, true), h('small', { text: `${s.name} · ${s.size}` }));
+        shipPic(id, isPhone() ? 12 : 20, true), h('small', { text: isPhone() ? s.name : `${s.name} · ${s.size}` }));
       return b;
     }));
     const left = places.filter((p) => !p).length;
@@ -738,9 +738,10 @@ function placeScreen({ world, fleet, rules, captain, title, onBack, onDone }) {
   const cap = captainById(captain);
   const el = h('div.screen.place', {}, header(title, onBack),
     h('div.placewrap', {},
-      h('div.gridbox.panel', {}, h('div.gwhead', {}, h('span.plate', { text: 'Your waters' })), wrap, status),
+      h('div.gridbox.panel', {}, h('div.gwhead', {}, h('span.plate', { text: 'Your waters' })), wrap, isPhone() ? null : status),
       h('div.side.panel', {},
         cap ? h('div.who', {}, capSprite(captain, 2), h('div', {}, h('b', { text: cap.name }), h('small', { text: powerById(cap.power).name }))) : null,
+        isPhone() ? status : null,
         tray,
         h('div.tools', {}, rotBtn, flipBtn, tool('auto', 'Auto-place', 'A', auto), tool('clear', 'Clear', '', clear, 'ghost')),
         h('div.row.go', {}, readyBtn))),
@@ -926,7 +927,7 @@ function battleScreen(session) {
     h('header.bar', {}, pauseBtn, turnBox, helpBtn),
     tabs, arena, aimBar,
     h('div.lower', {}, logBox, h('div.controls', {}, cancelBtn, rotBtn, fireBtn)),
-    ctl([[['Arrows'], 'Aim', 'dpad'], [['Enter'], 'Fire', 'A'], [['P'], 'Power', 'X'], [['R'], 'Turn', 'Y'], [['Tab'], 'Switch grid', 'LB/RB'], [['Esc'], 'Pause', 'Start']], [['Tap', 'Aim'], ['Tap again', 'Fire'], ['Swipe', 'Switch grid']]),
+    ctl([[['Arrows'], 'Aim', 'dpad'], [['Enter'], 'Fire', 'A'], [['P'], 'Power', 'X'], [['R'], 'Turn', 'Y'], [['Tab'], 'Switch grid', 'LB/RB'], [['Esc'], 'Pause', 'Start']], [['Tap', 'Aim'], ['Tap again', 'Fire'], ['Swipe', 'Switch']]),
   );
   x.mount?.(el);
 
@@ -945,6 +946,7 @@ function battleScreen(session) {
       const spare = (bar.offsetParent ? bar.getBoundingClientRect().top : el.getBoundingClientRect().bottom) - lower.getBoundingClientRect().bottom - 10;
       const lines = Math.max(2, Math.min(7, base + Math.floor(spare / lh)));
       if (lines !== base) logBox.style.setProperty('--lines', String(lines));
+      tidyLog();
     });
   }
   const perTurn = () => { const r = v().rules.shots; return r === 'fleet' ? Math.max(1, v().me.ships.filter((s) => !s.sunk).length) : r; };
@@ -998,8 +1000,14 @@ function battleScreen(session) {
     if (log.length > LOGMAX) log.pop();
     logBox.prepend(h(`p${cls ? `.${cls}` : ''}`, { text }));
     while (logBox.children.length > LOGMAX) logBox.lastChild.remove();
-    logBox.scrollTop = 0;
+    logBox.scrollTop = 0; tidyLog();
   }
+  /** Whole messages only: one that would be cut by the foot of the log waits until you scroll to it. */
+  function tidyLog() {
+    const H = logBox.clientHeight, top = logBox.scrollTop, atTop = top < 2, y0 = logBox.firstChild?.offsetTop || 0;
+    for (const p of logBox.children) { const y = p.offsetTop - y0; p.classList.toggle('cutoff', atTop && y > 0 && y < H && y + p.offsetHeight > H + 1); }
+  }
+  logBox.addEventListener('scroll', tidyLog, { passive: true });
   const cellName = (cx, cy) => `${'ABCDEFGHIJKLMNOP'[cx]}${cy + 1}`;
   const shared = session.mode === 'hotseat';
   const who = (by) => (shared ? `P${by + 1} ${session.names[by].split(' ')[0]}` : by === session.seat ? 'You' : session.names[by]);
@@ -1100,14 +1108,14 @@ function battleScreen(session) {
         const txt = {
           miss: `${who(e.by)} fired at ${cellName(e.x, e.y)}${drift}: miss.`,
           hit: `${who(e.by)} hit something at ${cellName(e.x, e.y)}${drift}!`,
-          dent: `${who(e.by)} dented armour at ${cellName(e.x, e.y)}: hit it again.`,
+          dent: `${who(e.by)} dented armour at ${cellName(e.x, e.y)}${mineSide || shared ? ': hit it again' : ''}.`,
           sunk: shared ? `${who(e.by)} sank ${who(1 - e.by)}'s ${e.ship}!` : `${who(e.by)} sank ${mineSide ? 'their' : 'your'} ${e.ship}!`,
           deflect: `A shot at ${cellName(e.x, e.y)} bounced off a cloak.`,
-          pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)}. It was never real! ${shared ? `${who(e.by)} loses the next turn` : mineSide ? 'You lose your next turn' : 'They lose their next turn'}.`,
+          pop: `${who(e.by)} popped a decoy at ${cellName(e.x, e.y)} and ${mineSide && !shared ? 'lose your' : 'loses the'} next turn.`,
           mine: `${who(e.by)} hit a mine at ${cellName(e.x, e.y)}! Turn over.`,
         }[e.res];
         // a sprung trap (mine or decoy) gives the shooter away: one of their ship parts shows to the other side
-        const snagTxt = e.snag ? (shared ? `${who(1 - e.by)} spotted a ship part of ${who(e.by)}'s.` : mineSide ? `They spotted one of your ship parts at ${cellName(e.snag[0], e.snag[1])}.` : `You spotted one of their ship parts at ${cellName(e.snag[0], e.snag[1])}: fire there!`) : '';
+        const snagTxt = e.snag ? (shared ? `${who(1 - e.by)} spotted a ship part of ${who(e.by)}'s.` : mineSide ? `They spotted one of your ship parts at ${cellName(e.snag[0], e.snag[1])}.` : `You spotted a ship part at ${cellName(e.snag[0], e.snag[1])}: fire there!`) : '';
         if (snagTxt) setTimeout(() => pushLog(snagTxt, 'warn'), at + 200);
         setTimeout(() => { pushLog(txt, e.res === 'sunk' ? 'big' : e.res === 'miss' ? 'dim' : ''); if (e.phase === 2) pushLog(`${session.names[1]} enters phase 2: one more shot a turn!`, 'warn'); }, at + 150);
         delay += e.arc || events.some((q) => q.k === 'power') ? beat() * 0.45 : beat();
@@ -1132,7 +1140,7 @@ function battleScreen(session) {
       else if (e.k === 'unveil') setTimeout(() => pushLog(shared ? `${who(e.by)}'s hidden ship is back in sight.` : e.by === session.seat ? 'Your hidden ship is visible again.' : 'Their hidden ship is back in sight.', 'dim'), at);
       else if (e.k === 'spawn') setTimeout(() => pushLog(`${session.names[e.by]} hatched a ${e.name}!`, 'warn'), at);
       else if (e.k === 'moved') setTimeout(() => pushLog(`${session.names[e.by]} moved its ${e.name}!`, 'warn'), at);
-      else if (e.k === 'warn') { setTimeout(() => { if (S.bossWarn) sfx.warn(); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn ? ': the red squares on your grid' : ''}!`, 'warn'); }, at); }
+      else if (e.k === 'warn') { setTimeout(() => { if (S.bossWarn) sfx.warn(); pushLog(`Warning: ${powerById(e.id).name} lands in ${e.turns} turn${e.turns > 1 ? 's' : ''}${S.bossWarn && !isPhone() ? ': the red squares on your grid' : ''}!`, 'warn'); }, at); }
       else if (e.k === 'skip') setTimeout(() => pushLog(shared ? `${who(e.by)} loses this turn (the decoy).` : e.by === session.seat ? 'You lose this turn (the decoy).' : `${session.names[e.by]} loses this turn (the decoy).`, 'warn'), at);
       else if (e.k === 'turn') turnChanged = true;
     }
@@ -1202,7 +1210,7 @@ function battleScreen(session) {
       fn((a) => {
         // show where it aims before it fires
         const cells = a.t === 'power' && Number.isInteger(a.x) ? (() => { const pw = powerById(v().foe.power || session.boss?.power); return pw && (pw.mech === 'fire' || pw.mech === 'reveal') ? patternAt({ world: world.id }, pw.pattern, a.x, a.y, a.r || 0) : [[a.x, a.y]]; })() : a.t === 'fire' ? [[a.x, a.y]] : [];
-        const aim = x.aim ? x.aim() : S.aiSpeed === 0 ? 0 : P_().aim;
+        const aim = x.aim ? x.aim() : P_().aim;
         for (const [cx, cy] of cells) meBoard.effect('aim', cx, cy, aim + 150);
         if (a.t === 'power') { const pw = powerById(v().foe.power); if (pw) toast(`${foeName.textContent} uses ${pw.name}!`, aim + 1400); }
         return aim;
@@ -1228,13 +1236,14 @@ function battleScreen(session) {
   function legend(onClose = null) {
     const vv = v(), hz = vv.rules.hazards ? hazardsIn(world) : [];
     const mk = (kind) => { const c = h('canvas', { width: 26, height: 26 }); legendSwatch(c, kind, world); return c; };
-    const m = modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: 'Legend' })),
-      h('h3', { text: 'Markers' }), h('div.legend', {}, ...MARKER_LEGEND.map(([k, name, txt]) => h('div.li', {}, mk(k), h('span', {}, h('b', { text: `${name}: ` }), txt)))),
-      h('h3', { text: hz.length ? `Hazards in ${world.name}` : `${world.name}: no hazards` }),
-      ...hz.map((k) => h('div.hz', {}, icon(HAZARDS[k].icon, 'huge'), h('p', {}, h('b', { text: `${HAZARDS[k].name}: ` }), HAZARDS[k].text))),
-      h('h3', { text: 'Powers' }), vv.me.power ? powerCard(vv.me.power, { compact: true }) : null, (vv.boss ? session.boss?.power : vv.foe.power) ? powerCard(vv.boss ? session.boss.power : vv.foe.power, { compact: true, boss: !!vv.boss }) : null,
-      h('p.chargerule', { text: CHARGE_RULE }),
-      btn('Got it', () => m.close(), 'gold')), { onClose });
+    // markers on the left, hazards and powers on the right (one under the other on a phone)
+    const m = modal(h('div.popexp', {}, h('h2', {}, h('span.plate', { text: 'Legend' })), h('div.legcols', {},
+      h('div', {}, h('h3', { text: 'Markers' }), h('div.legend', {}, ...MARKER_LEGEND.map(([k, name, txt]) => h('div.li', {}, mk(k), h('span', {}, h('b', { text: `${name}: ` }), txt))))),
+      h('div', {}, h('h3', { text: hz.length ? `Hazards in ${world.name}` : `${world.name}: no hazards` }),
+        ...hz.map((k) => h('div.hz', {}, icon(HAZARDS[k].icon, 'huge'), h('p', {}, h('b', { text: `${HAZARDS[k].name}: ` }), HAZARDS[k].text))),
+        h('h3', { text: 'Powers' }), vv.me.power ? powerCard(vv.me.power, { compact: true }) : null, (vv.boss ? session.boss?.power : vv.foe.power) ? powerCard(vv.boss ? session.boss.power : vv.foe.power, { compact: true, boss: !!vv.boss }) : null,
+        h('p.chargerule', { text: CHARGE_RULE }))),
+      btn('Got it', () => m.close(), 'gold')), { onClose, cls: 'wide.leg' });
   }
   /** Hazards explained once, the first time you meet each. */
   function firstSight() {
@@ -1296,7 +1305,7 @@ function battleScreen(session) {
   show('battle', el, { world: sceneOf(world, session.rules), frame, keys, calm: true, leave: () => { clearTimeout(aiTimer); aimTx?.stop(); x.leave?.(); } });
   cur.resize = fit;
   requestAnimationFrame(fit);
-  pushLog(`${session.names[0]} against ${session.names[1]} in ${world.name}.`);
+  pushLog(`${session.names[0]} against ${session.names[1]}${isPhone() ? '' : ` in ${world.name}`}.`);
   if (session.boss) pushLog(`Sink ${session.names[1]}'s flagship to win. Armoured cells take two hits.`, 'warn');
   paintHud();
   setTimeout(() => { firstSight(); coachSay('battle-start'); }, 300);
@@ -1399,7 +1408,7 @@ function resultScreen({ won, stats, seats, got = null, tier = null, next = null,
     h(`div.rmain${finals ? '' : '.noboards'}`, {}, capCol(left, 'foe'), tabs, bl ? bl.el : null, br ? br.el : null, capCol(right, 'me')),
     rewards.length ? h('ul.rewards.panel', {}, ...rewards.map((r) => h('li', {}, icon('star'), r))) : null,
     buttons,
-    ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A'], backKeys]),
+    isPhone() ? null : ctl([[['Arrows'], 'Choose', 'dpad'], [['Enter'], 'Select', 'A'], backKeys]),
   );
   if (finals) el.style.setProperty('--ar', finals.ar);
   function pick(t) { el.dataset.tab = t; sfx.move(); requestAnimationFrame(() => finals?.fit()); }
@@ -1423,13 +1432,13 @@ function settingRow(d, value, set) {
 }
 /** The settings in a few short tabs (each one screen, two columns on a PC). Match rules get their own tab. */
 const SET_TABS = [
-  ['look', 'eye', 'Look', ['Look']],
-  ['play', 'sound', 'Sound & play', ['Sound', 'Play']],
-  ['help', 'help', 'Help & keys', ['Help', 'Controls']],
-  ['online', 'globe', 'Online', ['Online', 'Hot-seat']],
-  ['campaign', 'crown', 'Campaign', ['Campaign', 'Bosses']],
-  ['rules', 'book', 'Match rules', null],
-  ['data', 'clear', 'Data', null],
+  ['look', 'eye', 'Look'],
+  ['play', 'sound', 'Sound & play'],
+  ['help', 'help', 'Help & keys'],
+  ['online', 'globe', 'Online'],
+  ['campaign', 'crown', 'Campaign'],
+  ['rules', 'book', 'Match rules'],
+  ['data', 'clear', 'Data'],
 ];
 function settingsBody(onChange) {
   const body = h('div.settings');
@@ -1453,27 +1462,30 @@ function settingsBody(onChange) {
       settingRow(uDef, S.unlockAll, setUnlock).querySelector('.val'));
     card.dataset.key = 'unlockAll';
     const tabsRow = h('div.stabs2', { role: 'tablist' }, ...SET_TABS.map(([id, ic, label]) => { const b = btn(h('span.lab2', {}, icon(ic), h('span', { text: label })), () => { tabSel = id; paint(); body.querySelector('.stabs2 .on')?.focus(); }, tabSel === id ? 'tab on' : 'tab'); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tabSel === id ? 'true' : 'false'); return b; }));
-    const [, , , groups] = SET_TABS.find(([id]) => id === tabSel);
+    const cols = SET_LAYOUT[tabSel];
     const content = [];
-    if (groups) {
-      for (const g of groups) {
-        const rows = SETTINGS.filter((d) => d.group === g && d.key !== 'unlockAll');
-        if (!rows.length) continue;
-        content.push(groups.length > 1 ? h('h4', { text: g === 'Hot-seat' ? 'Same device' : g }) : null, h('div.setgrid', {}, ...rows.map((d) => {
-          const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
-          return settingRow(dd, S[d.key], (v) => setIt(d.key, v));
-        })));
-      }
+    if (cols) {
+      const row = (key) => {
+        const d = SETTINGS.find((x) => x.key === key);
+        const dd = d.key === 'markers' ? { ...d, choices: d.choices.filter(([c]) => S.unlockAll || P.markers.includes(c) || c === S.markers) } : d;
+        return settingRow(dd, S[d.key], (v) => setIt(d.key, v));
+      };
+      content.push(h('div.scols', {}, ...cols.map((groups) => h('div.scol', {}, ...groups.flatMap(([title, keys]) => [h('h4', { text: title }), ...keys.map(row)])))));
     } else if (tabSel === 'rules') {
       const r = rulesFor(ruleMode);
       content.push(h('div.modechips', { role: 'group', 'aria-label': 'Which mode' }, ...MODES.map((m) => btn(MODE_NAMES[m], () => { ruleMode = m; paint(); }, ruleMode === m ? 'on tiny' : 'ghost tiny'))),
         h('p.hint', { text: `Each mode keeps its own rules. These are for ${MODE_NAMES[ruleMode]}${ruleMode === 'online' ? ' (when you host)' : ''}; you can also change them on its start screen.` }),
-        h('div.setgrid', {}, ...MODE_RULES.filter((x) => x.modes.includes(ruleMode)).map((d) => settingRow(d, r[d.key], (v) => { r[d.key] = v; keepRules(ruleMode, r); paint(); }))));
+        h('div.setgrid.many', {}, ...MODE_RULES.filter((x) => x.modes.includes(ruleMode)).map((d) => settingRow(d, r[d.key], (v) => { r[d.key] = v; keepRules(ruleMode, r); paint(); }))));
     } else {
       content.push(h('div.setgrid', {}, h('div.setrow', {}, h('div.lab', {}, h('b', { text: 'Wipe progress' }), h('small', { text: 'Forget campaign progress, unlocks, the Gauntlet best, your fleet and all settings on this device.' })),
         btn('Wipe…', () => { const m = modal(h('div.pause', {}, h('h2', { text: 'Wipe everything?' }), h('p', { text: 'This can\'t be undone.' }), btn('Yes, wipe it', () => { wipeProgress(); P = newProgress(); S = cleanSettings({}); applySettings(); m.close(); toast('Wiped.'); paint(); }, 'gold'), btn('No', () => m.close(), 'ghost'))); }, 'ghost'))));
     }
+    // on a phone the tabs are one sliding row: keep its place, and the picked tab in view
+    const slid = body.querySelector('.stabs2')?.scrollLeft || 0;
     body.replaceChildren(card, h('div.stabwrap', {}, tabsRow, h('div.sbody', {}, ...content)), details);
+    const inView = () => { const on = tabsRow.querySelector('.on'); if (!on || tabsRow.scrollWidth <= tabsRow.clientWidth) return; tabsRow.scrollLeft = slid;
+      if (on.offsetLeft < tabsRow.scrollLeft || on.offsetLeft + on.offsetWidth > tabsRow.scrollLeft + tabsRow.clientWidth) tabsRow.scrollLeft = on.offsetLeft - (tabsRow.clientWidth - on.offsetWidth) / 2; };
+    if (tabsRow.isConnected) inView(); else requestAnimationFrame(inView);
   }
   paint();
   return body;

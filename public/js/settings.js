@@ -12,6 +12,17 @@ const PK = (key, pick, group, label, desc, choices, def) => ({ ...CH(key, group,
 const CUSTOM = ['quick', 'hotseat', 'online'];
 const POWER_CHOICES = Object.values(POWERS).filter((p) => !p.boss).map((p) => [p.id, p.name]);
 
+/**
+ * The settings screen, tab by tab: two columns, each a stack of whole groups [heading, keys]. A group is
+ * never split over the columns. Every setting stands in exactly one group (tested); unlockAll has its own card.
+ */
+export const SET_LAYOUT = {
+  look: [[['Screen', ['theme', 'bigText', 'motion', 'pixelFilter']]], [['Battle', ['anim', 'animSpeed', 'markers', 'labels', 'battleCaptains']]]],
+  play: [[['Sound', ['sound', 'volume', 'haptics']], ['Match', ['confirm', 'keepMatches']]], [['Speed', ['pace', 'aiSpeed', 'aimTime', 'wordTime', 'turnPause']]]],
+  help: [[['Help', ['hints', 'tutorial', 'textSpeed']]], [['Controls', ['controlHints', 'swipe', 'autoSwitch', 'padVibe']]]],
+  online: [[['Online', ['seeAim', 'shareAim', 'aimStyle']]], [['Same device', ['hideScreen']]]],
+  campaign: [[['Campaign', ['worldCaptainsOnly', 'campaignLevel', 'bossFrequency']]], [['Bosses', ['bossScaling', 'bossStartTier', 'bossPhases', 'bossWarn']]]],
+};
 export const SETTINGS = [
   T('sound', 'Sound', 'Sound', 'Little blips for shots, hits, splashes and powers.', true),
   CH('volume', 'Sound', 'Volume', 'How loud the blips are.', [[25, 'Low'], [50, 'Medium'], [80, 'High'], [100, 'Full']], 50),
