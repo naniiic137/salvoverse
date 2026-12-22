@@ -99,7 +99,13 @@ export function runDemo(name, api) {
     }
     case 'gallery': if (q.get('tab')) api.P.galleryTab = q.get('tab'); if (q.get('all')) api.S.unlockAll = true; api.captainsGallery(); break;
     case 'hotseat': api.setupScreen('hotseat'); break;
-    case 'settings': api.settingsScreen(api.titleScreen); break;
+    case 'settings': {
+      api.settingsScreen(api.titleScreen);
+      // &tab=Sound: open the tab whose name starts with it
+      const t = q.get('tab');
+      if (t) setTimeout(() => [...document.querySelectorAll('.stabs2 .btn')].find((b) => b.textContent.trim().startsWith(t))?.click(), 200);
+      break;
+    }
     case 'fleet': api.P.fleet = ['lanternketch', 'saltjaw', 'gnawmite', 'eclipse']; api.fleetEditor(api.titleScreen); break;
     case 'howto': api.howtoScreen(api.titleScreen); break;
     case 'online': api.onlineScreen(); break;

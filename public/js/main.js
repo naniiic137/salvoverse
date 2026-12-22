@@ -1526,7 +1526,7 @@ function fleetEditor(back) {
       h('div.fhead', {}, h('b', { text: `Your fleet: ${fleet.length} ship${fleet.length === 1 ? '' : 's'} · ${total()} cells` }),
         h('small', { text: fleet.length ? `Fits ${fits.length} of ${WORLDS.length} worlds${fits.length < WORLDS.length ? ` (too big for ${WORLDS.length - fits.length})` : ''}. Use it with Rules › Fleet: My own fleet.` : 'Empty: add ships below. Use it with Rules › Fleet: My own fleet.' }),
         fleet.length ? btn('Clear all', () => { fleet.length = 0; keep(); paint(); }, 'ghost tiny') : null),
-      h('div.pics', {}, ...(fleet.length ? fleet.map((id, i) => h('button.fs', { type: 'button', title: `Take out ${shipById(id).name}`, 'aria-label': `Take out ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); keep(); paint(); } } }, shipPic(id, isPhone() ? 9 : 12, true))) : [h('small', { text: '12 ships at most.' })])));
+      h('div.pics', {}, ...(fleet.length ? fleet.map((id, i) => h('button.fs', { type: 'button', title: `Take out ${shipById(id).name}`, 'aria-label': `Take out ${shipById(id).name}`, on: { click: () => { fleet.splice(i, 1); keep(); paint(); } } }, shipPic(id, isPhone() ? 12 : 18, true))) : [h('small', { text: '12 ships at most.' })])));
     tabs.replaceChildren(...WORLDS.map((w, i) => {
       const n = fleet.filter((id) => shipById(id).world === w.id).length;
       const b = h(`button.ftab${w.id === wid ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': w.id === wid ? 'true' : 'false', title: w.name, on: { click: () => { wid = w.id; sfx.move(); paint(); tabs.querySelector('.ftab.on')?.focus(); } } },
@@ -1535,7 +1535,7 @@ function fleetEditor(back) {
     }));
     list.replaceChildren(...FLEET_SHIPS.filter((s) => s.world === wid).map((s) => {
       const n = fleet.filter((x) => x === s.id).length;
-      return h(`div.fcard${n ? '.in' : ''}`, {}, h('div.fpic', {}, shipPic(s.id, isPhone() ? 14 : 26, true)),
+      return h(`div.fcard${n ? '.in' : ''}`, {}, h('div.fpic', {}, shipPic(s.id, isPhone() ? 18 : 36, true)),
         h('b', { text: s.name }), h('small.fsize', { text: `${s.size} cell${s.size > 1 ? 's' : ''}` }), h('small.fblurb', { text: s.blurb }),
         h('div.fbtns', {}, btn('-', () => { const i = fleet.lastIndexOf(s.id); if (i >= 0) { fleet.splice(i, 1); keep(); paint(); } }, 'ghost sq'),
           h('span.n', { text: String(n) }),
