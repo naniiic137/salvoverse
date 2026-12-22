@@ -448,6 +448,12 @@ kbd.cap.dp .ico { width: 14px; height: 14px; }
 .capwrap { display: grid; grid-template-columns: minmax(0, max-content) 460px; justify-content: center; gap: 14px; align-items: start; }
 .capgrid { display: flex; flex-wrap: wrap; gap: 8px; }
 .capcard { width: 156px; }
+/* many captains (everything unlocked): even columns that fill the room beside the card */
+@media (min-width: 760px) {
+  .capwrap.many { grid-template-columns: minmax(0, 1fr) 460px; }
+  .capwrap.many .capgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .capwrap.many .capcard { width: auto; }
+}
 .capcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 2px; cursor: pointer; min-width: 0; color: var(--ink);
   border: 4px solid transparent; border-image: var(--sk-card) 2 / 4px; background: var(--paper-2); background-clip: padding-box; }
 .capcard .sprite { background: radial-gradient(circle at 50% 75%, rgba(255, 220, 150, 0.25), transparent 65%); }
@@ -994,7 +1000,28 @@ canvas.qr { image-rendering: pixelated; border: 6px solid #060a14; max-width: 10
   .menu .btn { min-height: 46px; }
   .mainmenu nav.small .btn { min-height: 50px; }
 }
-@media (min-width: 760px) and (max-height: 820px) { .screen.title { row-gap: 4px; } }
+/* a short PC window (1366×768): the menu a little lower, so it never covers the line under the name */
+@media (min-width: 760px) and (max-height: 820px) {
+  .screen.title { row-gap: 6px; }
+  .title .mainmenu { padding: 8px 24px; gap: 6px; }
+  .title .mainmenu .menu { gap: 5px; }
+  .title .mainmenu .menu .btn { min-height: clamp(44px, 5.9vh, 48px); }
+  .title .mainmenu nav.small .btn { min-height: 50px; }
+  .bossintro { gap: 5px; }
+  .bossintro .stagebox .sprite { height: 120px; width: auto; }
+  .gstage { min-height: 0; }
+  .gstage .sprite { max-height: 100px; }
+  .galdetail { gap: 5px; }
+  .galdetail .chips { gap: 4px; }
+  .galdetail .chips .chip2 { font-size: var(--t-s); }
+}
+/* shorter still (1280×720, or 1366×768 with the browser's bars): names only in the menu */
+@media (min-width: 760px) and (max-height: 750px) {
+  .title .mainmenu .menu .btn { min-height: 40px; }
+  .title .mainmenu .menu .btn small { display: none; }
+}
+/* pop-ups longer than the window: their buttons stay in reach at the foot */
+.bossintro > .row, .worldcard > .row { position: sticky; bottom: -14px; z-index: 3; width: 100%; justify-content: center; margin-bottom: -14px; padding: 8px 0 14px; background: #121a30; }
 @media (prefers-reduced-motion: reduce) { .pwbtn.ready, .meter2 i.on, .rib, .btn:focus-visible::before { animation: none !important; } }
 /* placing on a short PC window (1366×768, 1280×720): a shorter tray, so Ready! stays on screen */
 @media (max-height: 860px) and (min-width: 760px) {

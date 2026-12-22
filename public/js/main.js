@@ -664,7 +664,7 @@ function captainScreen({ world, ids = null, mode, title, onBack, onPick }) {
     detail.firstChild.firstChild._spr.until = performance.now() + 1500;
   }
   paint();
-  const el = h('div.screen.captains', {}, header(title, onBack), h('div.capwrap', {}, grid, detail),
+  const el = h('div.screen.captains', {}, header(title, onBack), h(`div.capwrap${list.length > 5 ? '.many' : ''}`, {}, grid, detail),
     ctl([[['Arrows'], 'Look at captains', 'dpad'], [['Enter'], 'Choose', 'A'], backKeys], [['Tap', 'Look'], ['Tap again', 'Choose']]));
   show('captains', el, { world: world || cur.world, frame: tickSprites });
 }
